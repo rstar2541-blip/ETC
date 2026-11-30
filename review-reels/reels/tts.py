@@ -36,10 +36,31 @@ def _edge_rate(rate: int) -> str:
     return f"{'+' if rate >= 0 else ''}{int(rate)}%"
 
 
+def _edge_network() -> dict:
+    """회사망·클라우드처럼 프록시를 거쳐야 하는 환경 대응.
+
+    edge-tts 는 wss:// 로 접속하는데 aiohttp 는 wss 에 HTTPS_PROXY 를 자동 적용하지 않으므로 직접 넘기고,
+    프록시가 TLS 를 다시 맺는 경우를 위해 SSL_CERT_FILE 의 인증서 묶음을 신뢰하게 한다.
+    """
+    import os
+    import ssl
+
+    proxy = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy")
+    cafile = os.environ.get("SSL_CERT_FILE")
+    if cafile and os.path.exists(cafile):
+        try:
+            import edge_tts.communicate as ec
+
+            ec.SSL_CTX = ssl.create_default_context(cafile=cafile)
+        except Exception:
+            pass
+    return {"proxy": proxy} if proxy else {}
+
+
 async def _edge_one(text: str, voice: str, rate: int, out: Path) -> list[tuple[float, float, str]]:
     import edge_tts
 
-    comm = edge_tts.Communicate(text, voice, rate=_edge_rate(rate), boundary="WordBoundary")
+    comm = edge_tts.Communicate(text, voice, rate=_edge_rate(rate), boundary="WordBoundary", **_edge_network())
     words = []
     with open(out, "wb") as f:
         async for chunk in comm.stream():

@@ -11,6 +11,15 @@ MCP 가 없거나 실패하면 그 단계는 기본 엔진으로 넘어가고 �
 
 MCP 도구는 지연 로딩이다. 쓰기 직전에 `ToolSearch` 로 `select:<도구이름>` 을 불러온다.
 
+## 0-0. 대화창에 사진·영상을 올리고 "릴스 만들어줘" 라고 할 때 (클라우드 세션)
+1. 첨부 파일은 `/mnt/user-data/uploads/` 에 저장된다. `ls -la` 로 확인한다. 이미지가 채팅에 그림으로만 보이고 파일이 없으면, 파일로 다시 첨부해 달라고 한다.
+2. Python 은 `/opt/reels-venv/bin/python` 을 쓴다 (환경 설정 스크립트가 설치). 없으면 `python3 -m venv /opt/reels-venv && /opt/reels-venv/bin/pip install -q -r review-reels/requirements.txt`.
+3. 사진을 Read 로 직접 본다. 상품명·가격·장단점·별점처럼 사진으로 알 수 없는 정보가 메시지에 없으면 **한 번에 짧게** 묻는다. 가격·수치는 추측하지 않는다.
+   사용자가 "알아서" 라고 하면 사진에서 확인되는 내용만으로 만든다.
+4. 대본은 C 단계대로 Claude 가 쓴다 (`--script-only` → script.json 수정 → `--from-json`). 사용자가 대본 확인을 원하지 않으면 바로 렌더한다.
+5. 출력은 `/mnt/user-data/outputs/<상품>/` 에 만든다. `SendUserFile` 로 `reel.mp4`(display render), `cover.jpg` 를 보내고 `caption.txt` 내용은 답변에 붙인다.
+6. AI 음성은 `speech.platform.bing.com` 이 허용돼 있어야 한다. 막히면 무음(자막만)으로 만들어지고 로그에 경고가 뜬다. 이 경우 사용자에게 알리고, GitHub Actions 경로나 환경 허용 추가를 제안한다.
+
 ## 0-1. 어디서 돌릴지
 - **GitHub Actions (설치 없음)**: `reels-inbox/<이름>/` 에 사진·영상과 `info.txt`(한국어 "항목: 값", 양식 `reels-inbox/_양식/info.txt`)를 커밋하면 `.github/workflows/review-reels.yml` 이 렌더해서 Releases·Artifacts 에 올린다. 사용자가 "깃허브에서", "설치 없이" 를 원하면 이 경로를 쓴다. Claude 가 할 일은 폴더와 info.txt(또는 `대본.txt`/`script.json`, `음성/01.mp3…`, `bgm.mp3`)를 만들어 커밋·푸시하고, 실행 결과를 `gh api repos/<owner>/<repo>/actions/runs` 로 확인하는 것이다. 저장소가 공개면 올리는 사진·영상이 공개된다는 점을 먼저 알린다.
   - 실행 확인: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>"` → `.../runs/<id>/jobs` (단계별 결과), 실패하면 `.../actions/jobs/<job_id>/logs`.
