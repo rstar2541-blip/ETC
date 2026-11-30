@@ -222,6 +222,10 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 
       <div><label for="bgm">배경음악 (선택, 저작권 OK 음원만)</label><input id="bgm" type="file" accept="audio/*"></div>
       <div><label for="bgmVol">배경음악 크기</label>
         <div class="range"><input id="bgmVol" type="range" min="5" max="50" step="5" value="18"><output id="bgmOut">18%</output></div></div>
+      <div class="full"><label for="voices">내 목소리 / 다른 AI 음성 파일 (선택)</label>
+        <input id="voices" type="file" accept="audio/*" multiple>
+        <p class="hint">장면마다 하나씩, 파일 이름에 장면 번호를 넣어 주세요 (01.mp3, 02.mp3 …). 넣은 장면은 위 AI 목소리 대신 이 파일을 쓰고, 앞뒤 무음은 자동으로 잘라요.
+          Claude 에게 "Higgsfield 로 한국어 음성 만들어 줘"라고 하면 <a id="narrLink" target="_blank">장면별 대사(narration.json)</a>로 파일을 만들어 줍니다.</p></div>
       <div class="full"><label class="check"><input id="showTitle" type="checkbox" checked> 상단 제목 계속 보이기</label></div>
     </div>
   </div>
@@ -260,6 +264,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 
           <a id="dlVideo"><button class="primary" style="width:auto">⬇ MP4 받기</button></a>
           <a id="dlSrt"><button class="ghost">자막 SRT</button></a>
           <a id="dlCover"><button class="ghost">표지 이미지</button></a>
+          <a id="dlPublish" title="Claude 에게 Metricool 예약을 부탁할 때 쓰는 정보"><button class="ghost">업로드 정보</button></a>
         </div>
         <label for="caption">게시글 문구 (복사해서 붙여넣기)</label>
         <textarea id="caption" rows="10"></textarea>
@@ -278,7 +283,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 
 
 <script>
 const $ = (s) => document.querySelector(s);
-const state = { files: [], jobId: null, media: [], script: null, hadBgm: false, poll: null };
+const state = { files: [], jobId: null, media: [], script: null, hadBgm: false, hadVoices: false, poll: null };
 
 // 별점 옵션
 for (let r = 5; r >= 0.5; r -= 0.5) $('#rating').insertAdjacentHTML('beforeend', `<option value="${r}">${'★'.repeat(Math.floor(r))}${r % 1 ? '½' : ''} ${r}</option>`);
@@ -392,6 +397,7 @@ function loadScript(job) {
   $('#title').value = s.title;
   $('#post').value = s.post_caption;
   $('#tags').value = (s.hashtags || []).join(' ');
+  $('#narrLink').href = `/api/jobs/${state.jobId}/file/narration.json`;
   $('#scriptSource').textContent = { claude: 'Claude 작성', template: '템플릿', manual: '직접 입력', edited: '수정됨' }[s.source] || s.source;
   renderScenes();
 }
@@ -463,7 +469,11 @@ $('#render').addEventListener('click', async () => {
   const fd = new FormData();
   const bgm = $('#bgm').files[0];
   if (bgm) { fd.append('bgm', bgm, bgm.name); state.hadBgm = true; }
-  fd.append('payload', JSON.stringify({ script, options, keep_bgm: !bgm && state.hadBgm }));
+  const voices = [...$('#voices').files];
+  voices.forEach(f => fd.append('voices', f, f.name));
+  if (voices.length) state.hadVoices = true;
+  fd.append('payload', JSON.stringify({ script, options, keep_bgm: !bgm && state.hadBgm,
+    keep_voices: !voices.length && !!state.hadVoices }));
   $('#render').disabled = true;
   showProgress('영상 만드는 중…', 0.15, []);
   try {
@@ -484,6 +494,7 @@ function showResult(job) {
   $('#dlCover').href = `${base}${o.cover}?dl=1`;
   $('#caption').value = o.caption;
   $('#resultInfo').textContent = `${o.duration}초 · 1080×1920`;
+  $('#dlPublish').href = `${base}publish.json?dl=1`;
   $('#ttsWarn').textContent = o.tts.includes('none')
     ? '⚠ 일부 장면은 AI 음성을 만들지 못해 무음입니다. 인터넷 연결을 확인하고 다시 만들어 보세요.' : '';
   step(3);

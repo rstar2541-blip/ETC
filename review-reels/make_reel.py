@@ -50,6 +50,7 @@ def main() -> int:
     g.add_argument("--notes", default="", help="Claude 에게 줄 추가 메모")
     g.add_argument("--sponsored", action="store_true", help="협찬/광고 표기")
     g.add_argument("--seconds", type=int, default=30, help="목표 길이(초)")
+    g.add_argument("--info-json", help="리뷰 정보를 JSON 파일로 (구글 시트 한 줄 등) - 위 옵션보다 우선")
     s = ap.add_argument_group("대본")
     s.add_argument("--script", help="직접 쓴 대본 txt (한 줄 = 한 장면)")
     s.add_argument("--from-json", help="편집한 script.json 으로 바로 렌더")
@@ -59,6 +60,7 @@ def main() -> int:
     v.add_argument("--voice", default="female", choices=["female", "male", "male2"])
     v.add_argument("--rate", type=int, default=10, help="말 속도 %% (기본 +10)")
     v.add_argument("--tts", default="auto", choices=["auto", "edge", "gtts", "none"])
+    v.add_argument("--voice-dir", help="장면별 음성 파일 폴더 (01.mp3, 02.wav …) - Higgsfield/직접 녹음 음성 사용")
     v.add_argument("--frame", default="auto", choices=["auto", "fill", "fit"])
     v.add_argument("--transition", default="mix", choices=["mix", "fade", "slide", "none"])
     v.add_argument("--subs", default="highlight", choices=["highlight", "plain", "off"])
@@ -79,11 +81,13 @@ def main() -> int:
         pros=split(args.pros), cons=split(args.cons), verdict=args.verdict, tone=args.tone,
         notes=args.notes, sponsored=args.sponsored, target_seconds=args.seconds,
     )
+    if args.info_json:
+        info = ReviewInfo.from_dict(json.loads(Path(args.info_json).read_text(encoding="utf-8")))
     opt = Options.from_dict({
         "voice": args.voice, "rate": args.rate, "tts": args.tts, "frame_mode": args.frame,
         "transition": args.transition, "subtitle_style": args.subs, "show_title": not args.no_title,
         "original_audio": args.original_audio, "bgm": args.bgm, "bgm_volume": args.bgm_volume,
-        "script_mode": args.script_mode,
+        "script_mode": args.script_mode, "voice_dir": args.voice_dir,
     })
 
     def progress(frac, msg=""):
@@ -104,10 +108,12 @@ def main() -> int:
         print(f"  {i:2d}. ({','.join(str(m + 1) for m in sc.media)}) {sc.narration}{em}")
     if args.script_only:
         print(f"\n대본 저장: {Path(args.out) / 'script.json'}  → 수정 후 --from-json 으로 렌더하세요.")
+        print(f"장면별 대사: {Path(args.out) / 'narration.json'}  (외부 TTS 로 01.mp3, 02.mp3 … 를 만들어 --voice-dir 로)")
         return 0
 
     res = proj.render(script)
-    print(f"\n✅ 영상: {res['video']}\n   자막: {res['srt']}\n   표지: {res['cover']}\n   게시글: {res['caption']}")
+    print(f"\n✅ 영상: {res['video']}\n   자막: {res['srt']}\n   표지: {res['cover']}\n   게시글: {res['caption']}"
+          f"\n   업로드 정보: {res['publish']}")
     return 0
 
 

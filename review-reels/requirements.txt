@@ -4,3 +4,4 @@ numpy>=1.24
 Pillow>=10.0
 pillow-heif>=0.16  # 아이폰 HEIC 사진
 anthropic>=2.14    # (선택) Claude 가 사진을 보고 대본 작성 - ANTHROPIC_API_KEY 필요
+tzdata ; platform_system == "Windows"   # 예약 시간대 계산

@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
 import traceback
 import uuid
@@ -174,7 +175,21 @@ def render(job_id: str):
         opts["bgm"] = str(p)
     elif not opts.get("bgm") and job.project.opt.bgm and payload.get("keep_bgm"):
         opts["bgm"] = job.project.opt.bgm
-    job.project.opt = Options.from_dict({**job.project.opt.to_dict(), "bgm": None, **opts})
+    # 장면별 외부 음성 파일 (Higgsfield·ElevenLabs·직접 녹음 등) - 파일 이름의 숫자 = 장면 번호
+    voices = [f for f in request.files.getlist("voices") if _ext_ok(f.filename, AUDIO_EXTS)]
+    vdir = job.dir / "input" / "voices"
+    if voices:
+        if vdir.exists():
+            for old in vdir.iterdir():
+                old.unlink()
+        ensure_dir(vdir)
+        for k, f in enumerate(voices, 1):
+            m = re.search(r"\d+", Path(f.filename).stem)
+            f.save(vdir / f"{int(m.group()) if m else k:02d}{_ext_ok(f.filename, AUDIO_EXTS)}")
+        opts["voice_dir"] = str(vdir)
+    elif payload.get("keep_voices") and vdir.exists():
+        opts["voice_dir"] = str(vdir)
+    job.project.opt = Options.from_dict({**job.project.opt.to_dict(), "bgm": None, "voice_dir": None, **opts})
     job.error, job.outputs, job.progress = "", {}, 0.15
     job.status, job.message = "rendering", "영상 만들기 대기 중…"
     EXECUTOR.submit(_run_render, job)
@@ -184,7 +199,7 @@ def render(job_id: str):
 @app.get("/api/jobs/<job_id>/file/<path:name>")
 def job_file(job_id: str, name: str):
     job = _job(job_id)
-    allowed_top = {"reel.mp4", "reel.srt", "cover.jpg", "caption.txt", "script.json"}
+    allowed_top = {"reel.mp4", "reel.srt", "cover.jpg", "caption.txt", "script.json", "narration.json", "publish.json"}
     if name in allowed_top or (name.startswith("media/") and name.endswith(".jpg")):
         return send_from_directory(job.dir, name, as_attachment=request.args.get("dl") == "1")
     abort(404)

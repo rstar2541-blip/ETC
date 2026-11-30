@@ -1,0 +1,153 @@
+---
+name: review-reels
+description: 음식·제품·굿즈 리뷰 사진/영상으로 인스타그램 릴스(자막 + AI 음성 + 자동 편집)를 만들고, 연결된 MCP(Higgsfield 음성·음악·바이럴 예측, Adobe 사진 보정, Google Drive·Sheets 보관·콘텐츠 관리표, Metricool 예약·성과, Notion 기록, Spotify 음원 아이디어, Google Calendar 일정)를 단계별로 알맞게 쓰는 작업 순서. 사용자가 리뷰 릴스·숏폼·쇼츠를 만들거나, 만든 릴스를 저장·업로드 예약·성과 확인하려 할 때 사용한다.
+---
+
+# 리뷰 릴스 + 연결된 MCP 활용
+
+핵심 엔진은 이 저장소의 `review-reels/`(로컬 Python + ffmpeg)다. MCP 는 **엔진이 못 하는 일**에만 붙인다:
+소재 찾기, 사진 보정, 고급/내 목소리 음성, 저작권 안전 음악, 바이럴 예측, 클라우드 보관, 기록, 인스타 예약, 성과 분석.
+MCP 가 없거나 실패하면 그 단계는 기본 엔진으로 넘어가고 사용자에게 한 줄로 알린다. 작업을 멈추지 않는다.
+
+MCP 도구는 지연 로딩이다. 쓰기 직전에 `ToolSearch` 로 `select:<도구이름>` 을 불러온다.
+
+## 0. 시작 점검
+
+```bash
+cd review-reels && python -m venv .venv && . .venv/bin/activate && pip install -q -r requirements.txt   # 처음 한 번
+which ffmpeg
+```
+
+필요한 단계에서만 상태를 확인한다 (미리 전부 부르지 않는다):
+- Higgsfield 를 쓸 때: `mcp__Higgsfield__balance` (크레딧, 플랜)
+- 인스타 예약을 할 때: `mcp__Metricool_Social_Media_Management__getBrandSettings` → `blogId`, `timezone`, 인스타 연결 여부.
+  "social network connected yet" 오류면 응답에 있는 연결 링크를 사용자에게 주고 예약 단계만 건너뛴다.
+
+## 1. 단계별 MCP 배치
+
+| 단계 | 기본 (무료·로컬) | MCP 로 강화 | 언제 쓰나 |
+|---|---|---|---|
+| 소재 | 첨부 파일·로컬 경로 | Google Drive `search_files` | "드라이브에 있는 ○○ 사진으로" |
+| 콘텐츠 큐 | CLI 옵션 | Google Sheets `get_values`/`append_values` | 여러 상품을 줄줄이 만들 때 |
+| 사진 보정 | 그대로 | Adobe `image_apply_auto_tone`, `image_remove_background`, `image_auto_straighten` / Higgsfield `upscale_image` | 어둡다·누끼·기울어짐·저화질 |
+| 대본 | 템플릿 | **Claude 가 직접** 프레임을 보고 작성 (API 키 불필요) | 항상 |
+| 음성 | edge-tts (무료) | Higgsfield `generate_audio_batch` (`qwen_audio_tts`, `language: ko`), 내 목소리 `create_voice` / 녹음 음성은 Adobe `media_enhance_speech` | 더 자연스러운 목소리, 내 목소리 |
+| 배경음악 | 없음/사용자 파일 | Higgsfield `elevenlabs_music_v2_5` (instrumental) / Spotify `search` → 인스타 음원 | 저작권 걱정 없는 BGM, 유행 음원 |
+| 검수 | 프레임 확인 | Higgsfield `virality_predictor` | 올리기 전 훅·이탈 점검 |
+| 보관 | 로컬 폴더 | Google Drive `create_file` | 항상 권장 |
+| 기록 | — | Google Sheets 또는 Notion `notion-create-pages` | 사용자가 고른 곳 하나만 |
+| 예약 | 수동 업로드 | Metricool `getBestTimeToPostByNetwork` → `createScheduledPost` | 인스타 연결돼 있을 때 |
+| 알림 | — | Google Calendar `create_event` | 사용자가 원할 때 |
+| 성과 | — | Metricool `getAnalyticsAvailableMetrics` → `getAnalyticsDataByMetrics` | 게시 1~7일 뒤 |
+
+## 2. 단계별 방법
+
+### A. 소재 받기
+- 첨부·로컬 경로면 그대로 쓴다. 순서가 곧 기본 장면 순서다.
+- Google Drive: `search_files` 로 찾는다. 예: `title contains '돈까스' and (mimeType contains 'image/' or mimeType contains 'video/')`.
+  `download_file_content` 는 파일을 base64 로 대화에 통째로 넣으므로 **1MB 이하 사진 몇 장까지만** 받는다.
+  영상이나 큰 사진은 PC 의 Google Drive 동기화 폴더 경로를 받거나, 세션에 직접 올려 달라고 안내한다.
+- **콘텐츠 관리표 (Google Sheets)**: 여러 상품을 처리할 때 이 헤더를 쓴다 (없으면 사용자 동의 후 만든다).
+  `상태 | 상품명 | 종류(food/product/goods/etc) | 가격 | 별점 | 좋았던 점 | 아쉬운 점 | 한줄평 | 말투 | 협찬(Y/N) | 소재 경로 | 영상 링크 | 예약 시각 | 조회수`
+  `상태 = 대기` 인 행마다 아래 `info.json` 을 만들고 B~H 를 돌린 뒤 `상태/영상 링크/예약 시각` 을 채운다.
+
+```json
+{"name": "치즈 돈까스", "category": "food", "price": "12,900원", "rating": 4.5,
+ "pros": "겉바속촉\n치즈가 쭉 늘어남", "cons": "소스가 짬", "verdict": "재방문 의사 있음",
+ "tone": "friendly", "sponsored": false, "notes": "성수동, 웨이팅 30분", "target_seconds": 30}
+```
+
+### B. 사진 보정 (필요할 때만, 사용자에게 먼저 묻기)
+- Adobe 도구는 대화에서 처음 쓸 때 `mcp__Adobe__adobe_mandatory_init` 를 먼저 부른다.
+- 입력은 https URL 이어야 한다. 로컬 파일은 `asset_add_file`(사용자가 파일 선택)로 올린다.
+- 어두운 음식 사진 → `image_apply_auto_tone`. 제품 흰 배경 → `image_remove_background` 에 `{"backgroundColor": "#ffffff"}`. 기울어짐 → `image_auto_straighten`.
+- 결과 URL 을 `curl -L -o` 로 받아 원본 대신 쓴다. 다운로드가 네트워크에 막히면 원본으로 진행하고 그 사실을 알린다.
+
+### C. 대본 — Claude 가 직접 쓴다
+1. 분석과 초안을 만든다:
+   `python make_reel.py <미디어...> --info-json info.json --script-only --script-mode template -o OUT`
+2. `OUT/media/*_preview.jpg`, `*_key*.jpg`(영상 대표 프레임)를 **Read 로 직접 본다.**
+3. `OUT/script.json` 을 고쳐 쓴다. 구조는 `{title, scenes:[{narration, emphasis, media:[0부터]}], hashtags, post_caption}` 이다. 규칙:
+   - 첫 장면은 2초 훅이다 (결론 먼저, 질문, 반전).
+   - 장면당 10~35자 구어체로 쓰고, 전체는 목표 길이 × 약 7음절이다.
+   - 보이는 것과 받은 정보만 말한다. 가격·효능·수치를 지어내지 않는다.
+   - `emphasis` 는 6~12자로, 필요한 장면에만 넣고 **이모지는 넣지 않는다** (자막 폰트가 못 그린다).
+   - `media` 는 장면당 1~3개다. 가장 먹음직스러운/눈에 띄는 컷을 첫 장면에 두고 모든 미디어를 한 번 이상 쓴다.
+   - 마지막 장면은 저장·팔로우 유도다. 협찬이면 `post_caption` 첫 줄에 `[광고]`, 해시태그에 `#광고` 를 넣는다.
+4. 대본을 표로 보여 주고 확인받는다. `OUT/narration.json` 은 저장할 때 자동으로 다시 만들어진다.
+
+### D. 음성
+- **기본**: 아무것도 안 하면 edge-tts(선희/인준/현수)를 쓴다. 무료이고 단어 타이밍 자막이 가장 정확하다.
+- **Higgsfield 음성** (더 자연스러운 톤, 감정 지시, 내 목소리):
+  1. `balance` 를 확인하고, `estimate_audio_cost` 로 장면 1개 비용을 구한다. 그 값에 장면 수를 곱해 사용자에게 알리고 **동의를 받는다.** 응답에 `unlim_choice` 가 오면 그대로 사용자에게 묻는다.
+  2. 먼저 첫 장면 하나만 `generate_audio` 로 만들어 들려준다 (위젯에서 재생된다). 목소리·톤이 괜찮다고 하면 나머지를 `generate_audio_batch` 로 만든다.
+     요청 하나 = `narration.json` 의 한 줄이고, `index` 는 장면 번호다:
+     `{"model": "qwen_audio_tts", "prompt": "<text>", "voice_type": "preset", "voice_id": "<list_voices 의 id>", "language": "ko", "instruction": "밝고 친근한 리뷰 말투, 약간 빠르게", "speech_rate": 1.1, "format": "mp3"}`
+     qwen 이 그 프리셋 id 를 거절하면 기본 음성 모델 `seed_audio` 로 바꾼다 (같은 `voice_type`/`voice_id`, `"speech_rate": 10`, `"format": "mp3"`).
+     12개를 넘으면 나눠서 보낸다. 시간 초과가 나도 **바로 재전송하지 않는다** (job id 부터 확인).
+  3. `jobs_wait` 를 부르고, 결과 URL 을 `curl -L -o VOICES/<장면번호 두 자리>.mp3` 로 받는다.
+  4. `python make_reel.py ... --from-json OUT/script.json --voice-dir VOICES -o OUT` 로 렌더한다. 파일이 없는 장면은 edge-tts 로 채워지고, 앞뒤 무음은 자동으로 잘린다.
+  - **내 목소리**: `create_voice` 위젯으로 녹음·업로드하게 하고, 만들어진 element id 를 `voice_type: "element"` 로 쓴다.
+  - **직접 녹음한 내레이션**: Adobe `media_enhance_speech` 로 잡음을 없앤 음성 트랙을 받아 `VOICES/01.mp3…` 로 둔다.
+- 웹 화면을 쓰는 사용자에게는 같은 파일을 2단계 "내 목소리 / 다른 AI 음성 파일" 칸에 올리라고 안내한다.
+
+### E. 배경음악
+- 저작권 안전 BGM: Higgsfield `generate_audio` 에 `{"model": "elevenlabs_music_v2_5", "prompt": "upbeat lo-fi, cafe, light percussion", "duration": <영상 길이+2>, "force_instrumental": true}` 를 보낸다. 크레딧 동의 후 받아서 `--bgm` 으로 넣는다. 말소리 구간에서는 자동으로 작아진다.
+- 인스타 유행 음원: Spotify `search` 로 분위기에 맞는 후보를 찾아 링크와 함께 보여 준다. 사용자가 고르면 BGM 없이 렌더하고, 예약할 때 `--ig-audio "곡명 아티스트"` 를 붙인다 (인스타 **비즈니스 계정**만 가능).
+- 출처를 모르는 음악 파일은 넣지 않는다.
+
+### F. 렌더와 검수
+```bash
+python make_reel.py <미디어...> --info-json info.json --from-json OUT/script.json [--voice-dir VOICES] [--bgm bgm.mp3] -o OUT
+ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -frames:v 1 OUT/contact.jpg
+```
+- `contact.jpg` 를 Read 로 보고 자막 잘림, 오타, 강조 문구가 너무 긴지 확인한다. 문제가 있으면 script.json 을 고쳐 다시 렌더한다.
+- (선택) 바이럴 예측은 크레딧이 드므로 동의를 받는다:
+  1. Higgsfield `media_upload(filename="reel.mp4")` → 받은 `upload_url` 로 `curl -X PUT --upload-file OUT/reel.mp4`.
+  2. `media_confirm(type="video")` → `virality_predictor(action="create", params={"model": "virality_predictor", "medias": [{"role": "video", "id": <media_id>}]})`.
+  3. 훅 점수가 낮으면 첫 장면 대사나 컷을 바꾸자고 제안한다.
+
+### G. 보관과 기록
+- **Drive 보관**: 폴더 "리뷰 릴스"가 없으면 `create_file(title, contentMimeType: "application/vnd.google-apps.folder")` 로 만든다. 그다음 영상을 올린다.
+  ```bash
+  sha256sum OUT/reel.mp4      # → <hex>
+  ```
+  `create_file` 에 넘길 값: `{"title": "<상품>_릴스.mp4", "parentId": <폴더 id>, "contentMimeType": "video/mp4", "disableConversionToGoogleType": true, "base64Content": "sha256:<hex>:<reel.mp4 절대경로>"}`.
+  파일 내용은 앱이 채워 넣으므로 base64 를 직접 쓰지 않는다. 표지(`cover.jpg`, image/jpeg)도 같은 방식으로 올린다.
+- **기록**: 사용자가 정한 곳 하나에만 남긴다. 시트면 `append_values` 로 `[날짜, 상품, 길이, Drive 링크, 예약 시각, 상태]` 를 넣는다. Notion 이면 `notion-create-pages` 로 남기되, 위치를 정하지 않았으면 비공개 초안으로 만든다.
+
+### H. 인스타 예약 (Metricool)
+1. `getBrandSettings` 로 `blogId`, `timezone` 을 얻고 인스타 연결을 확인한다.
+2. 시간을 사용자가 안 정했으면 `getBestTimeToPostByNetwork(brandId, fromDate=지금, toDate=+7일, timezone, socialNetwork="instagram")` 로 상위 2~3개를 제안한다.
+3. 영상 URL 은 G 에서 올린 Drive 파일 링크를 쓴다 (Metricool 에 Google Drive 가 연결돼 있어야 함).
+   안 되면 `share_file(permissionId="anyoneWithLink", role="reader")` 가 필요한데, **공개 링크가 되므로 반드시 먼저 묻는다.**
+4. 페이로드를 스크립트로 만든다 (손으로 JSON 을 쓰지 않는다):
+   ```bash
+   python -m reels.publish metricool --manifest OUT/publish.json --media-url "<url>" \
+       --at 2026-12-01T19:30 --tz <timezone> --mode draft [--ai-label] [--ig-audio "곡 검색어"] [--type TRIAL_REEL]
+   ```
+   출력의 `warnings` 가 있으면 먼저 해결한다 (캡션 2200자, 해시태그 30개, 협찬 표기).
+5. 사용자에게 **게시 시각, 캡션 앞부분, 모드(draft 임시저장 / notify 알림 후 직접 게시 / auto 자동 게시), AI 라벨**을 보여 주고 확인받는다.
+   그다음 `createScheduledPost(blogId, date, info)` 를 부른다. 기본은 draft 이고, auto 는 사용자가 분명히 원할 때만 쓴다. 응답의 `plannerUrl` 을 전달한다.
+6. (선택) Google Calendar `create_event` 로 "릴스 업로드" 알림을 만든다.
+
+### I. 성과 확인
+- `getAnalyticsAvailableMetrics(network="instagram", connector="reels")` 로 지표 id 를 찾는다.
+- `getAnalyticsDataByMetrics(brandId, from, to, metrics)` 로 조회수·도달·저장·평균 시청 시간을 가져온다.
+- 관리표(시트/Notion)에 적고, 잘된 훅·길이 패턴을 다음 대본 제안에 반영한다.
+
+## 3. 반드시 지킬 것
+- **비용**: Higgsfield 생성(음성·음악·업스케일·바이럴 예측)과 Adobe 편집 전에 예상 비용·개수를 알리고 동의를 받는다. 잔액이 모자라면 무료 기본 엔진으로 진행한다.
+- **외부로 나가는 일**: Metricool 예약, Drive 공개 공유, 메일 발송, 시트·Notion 쓰기는 사용자가 요청했거나 확인한 경우에만 한다. 예약 기본값은 draft 다.
+- **표기**: 협찬·제공 리뷰는 `#광고/#협찬` 과 캡션 첫 줄 `[광고]` 를 넣는다. AI 음성·AI 생성 이미지를 썼으면 `--ai-label` (Instagram `isAiGenerated`) 를 권한다.
+- **음악 저작권**: 직접 만든 음원, 생성 음원, 인스타 음원만 쓴다.
+- **개인정보**: 외부 생성 프롬프트에 이름·연락처·주소를 넣지 않는다.
+
+## 4. 클라우드 세션에서 막힐 때
+원격 컨테이너는 네트워크 허용 목록이 있어 다음이 막힐 수 있다:
+- `speech.platform.bing.com` (edge-tts)
+- `raw.githubusercontent.com` (폰트)
+- `cdn.higgsfield.ai`, `d1xarpci4ikg0w.cloudfront.net` (Higgsfield 결과 다운로드)
+
+막히면 대체 경로로 계속 진행한다 (무음+자막, 시스템 폰트, 로컬 음성). 그리고 `get_environment` 를 확인한 뒤 해당 호스트 추가를 한 번만 제안한다 (`update_environment` / `create_environment`).
+사용자 PC 의 Claude Code 에서는 보통 막히지 않는다.

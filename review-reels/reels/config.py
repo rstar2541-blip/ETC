@@ -88,6 +88,7 @@ class Options:
     original_audio: float = 0.0   # 원본 영상 소리 볼륨 0~1
     bgm: str | None = None         # 배경음악 파일 경로
     bgm_volume: float = 0.18
+    voice_dir: str | None = None   # 장면별 외부 음성 파일 폴더 (01.mp3, 02.wav …)
     script_mode: str = "auto"      # auto | claude | template
     model: str = DEFAULT_MODEL
 
@@ -122,6 +123,8 @@ class Options:
             o.show_title = str(d["show_title"]).lower() in ("1", "true", "on", "yes")
         if d.get("bgm"):
             o.bgm = str(d["bgm"])
+        if d.get("voice_dir"):
+            o.voice_dir = str(d["voice_dir"])
         if d.get("model"):
             o.model = str(d["model"])
         return o

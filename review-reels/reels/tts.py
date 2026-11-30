@@ -3,6 +3,8 @@
 기본: edge-tts (Microsoft 신경망 음성, 무료, API 키 불필요, 인터넷 필요)
       → 단어별 타이밍까지 받아서 자막을 음성에 정확히 맞춤
 대체: gTTS (설치되어 있으면) → 그래도 안 되면 무음 + 글자 수 기반 타이밍
+외부: voice_dir 에 장면별 음성 파일(01.mp3, 02.wav …)이 있으면 그것을 우선 사용
+      (Higgsfield TTS·보이스 클론, ElevenLabs, 직접 녹음 + Adobe 음성 보정 등)
 """
 
 from __future__ import annotations
@@ -71,14 +73,57 @@ def _gtts(text: str, out: Path, rate: int) -> None:
     raw.unlink(missing_ok=True)
 
 
+AUDIO_EXTS = {".mp3", ".wav", ".m4a", ".aac", ".ogg", ".opus", ".flac"}
+
+
+def find_voice_files(voice_dir: Path | None, n: int) -> dict[int, Path]:
+    """외부 음성 파일 찾기. 파일 이름의 첫 숫자 = 장면 번호(1부터). 예: 01.mp3, scene_2.wav"""
+    found: dict[int, Path] = {}
+    if not voice_dir or not Path(voice_dir).is_dir():
+        return found
+    for p in sorted(Path(voice_dir).iterdir()):
+        m = re.search(r"\d+", p.stem)
+        if p.suffix.lower() in AUDIO_EXTS and m:
+            k = int(m.group()) - 1
+            if 0 <= k < n and k not in found:
+                found[k] = p
+    return found
+
+
+def _prep_external(src: Path, out: Path) -> float:
+    """외부 음성(Higgsfield·ElevenLabs·직접 녹음 등)의 앞뒤 무음을 잘라 타이밍을 맞춘다."""
+    trim = ("silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.06,areverse,"
+            "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.06,areverse")
+    ff.run(["-i", str(src), "-af", f"{trim},aresample=48000", "-ac", "2", str(out)])
+    d = ff.duration_of(out)
+    if d < 0.2:  # 전부 무음으로 잘렸으면 원본 그대로
+        ff.run(["-i", str(src), "-af", "aresample=48000", "-ac", "2", str(out)])
+        d = ff.duration_of(out)
+    return d
+
+
 def synthesize_all(texts: list[str], out_dir: Path, voice: str, rate: int, engine: str = "auto",
-                   log=print) -> list[Speech]:
+                   log=print, voice_dir: Path | None = None) -> list[Speech]:
     out_dir.mkdir(parents=True, exist_ok=True)
     results: list[Speech | None] = [None] * len(texts)
     targets = [(i, t.strip()) for i, t in enumerate(texts)]
     for i, t in targets:
         if not t:
             results[i] = Speech(t, None, 0.6, [], "none")
+
+    external = find_voice_files(voice_dir, len(texts))
+    for i, src in external.items():
+        if results[i] is not None:
+            continue
+        o = out_dir / f"voice_{i:02d}_ext.wav"
+        try:
+            results[i] = Speech(targets[i][1], o, _prep_external(src, o), [], "file")
+        except Exception as e:
+            log(f"음성 파일을 읽지 못함({src.name}): {str(e)[:120]}")
+    if external:
+        used = sum(1 for r in results if r and r.engine == "file")
+        log(f"외부 음성 파일 {used}개 사용 (나머지 {len(texts) - used}개 장면은 {engine} 엔진)")
+
     pending = [(i, t) for i, t in targets if results[i] is None]
 
     if engine in ("auto", "edge") and pending:

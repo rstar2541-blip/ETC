@@ -5,10 +5,11 @@ from __future__ import annotations
 import json
 import math
 import shutil
+from datetime import datetime
 from pathlib import Path
 
 from . import ff
-from .config import FPS, Options, ReviewInfo, ensure_dir
+from .config import FPS, H, W, Options, ReviewInfo, ensure_dir
 from .fonts import find_font
 from .media import Media, choose_segment, prepare_media, track_points
 from .render import XFADE_FRAMES, AudioClip, compose, effective_mode, render_shot
@@ -49,9 +50,17 @@ class Project:
             sc = parse_manual(manual_text, self.info, len(self.media))
         else:
             sc = generate_script(self.info, self.media, self.opt.script_mode, self.opt.model, self.log)
+        self.save_script(sc)
+        return sc
+
+    def save_script(self, sc: Script) -> None:
+        """script.json + narration.json(장면별 대사 - 외부 TTS 로 음성 파일 만들 때 사용)."""
         (self.work_dir / "script.json").write_text(json.dumps(sc.to_dict(), ensure_ascii=False, indent=2),
                                                    encoding="utf-8")
-        return sc
+        lines = [{"scene": i + 1, "file": f"{i + 1:02d}.mp3", "text": clean_text(s.narration)}
+                 for i, s in enumerate(x for x in sc.scenes if clean_text(x.narration))]
+        (self.work_dir / "narration.json").write_text(json.dumps(lines, ensure_ascii=False, indent=2),
+                                                      encoding="utf-8")
 
     # ------------------------------------------------------------ 3. 렌더
     def render(self, script: Script, out_name: str = "reel.mp4") -> dict:
@@ -67,7 +76,7 @@ class Project:
         # AI 음성
         self.progress(0.18, f"AI 음성 만드는 중… ({n}개 장면)")
         speeches = synthesize_all([clean_text(s.narration) for s in scenes], self.work_dir / "voice",
-                                  opt.voice, opt.rate, opt.tts, self.log)
+                                  opt.voice, opt.rate, opt.tts, self.log, voice_dir=opt.voice_dir)
 
         # 타임라인 (프레임 단위로 계산해서 오차 없음)
         xf = XFADE_FRAMES if (opt.transition != "none" and n > 1) else 0
@@ -161,14 +170,27 @@ class Project:
         srt = self.work_dir / "reel.srt"
         write_srt(srt, cues)
         cover = self.work_dir / "cover.jpg"
-        ff.run(["-ss", f"{min(1.0, total / 2):.2f}", "-i", str(out), "-frames:v", "1", "-q:v", "2", str(cover)])
+        cover_t = min(1.0, total / 2)
+        ff.run(["-ss", f"{cover_t:.2f}", "-i", str(out), "-frames:v", "1", "-q:v", "2", str(cover)])
         caption = self.work_dir / "caption.txt"
         caption.write_text(script.caption_text() + "\n", encoding="utf-8")
-        (self.work_dir / "script.json").write_text(json.dumps(script.to_dict(), ensure_ascii=False, indent=2),
-                                                   encoding="utf-8")
+        self.save_script(script)
         engines = sorted({sp.engine for sp in speeches})
+        # 업로드·예약용 정보 (reels/publish.py → Metricool 등)
+        manifest = {
+            "product": self.info.name, "category": self.info.category, "title": script.title,
+            "caption": script.caption_text(), "post_caption": script.post_caption, "hashtags": script.hashtags,
+            "video": str(out.resolve()), "cover": str(cover.resolve()), "srt": str(srt.resolve()),
+            "duration": round(total, 2), "cover_ms": int(cover_t * 1000), "width": W, "height": H,
+            "tts_engines": engines, "ai_voice": any(e in ("edge", "gtts") for e in engines),
+            "sponsored": self.info.sponsored, "script_source": script.source,
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        (self.work_dir / "publish.json").write_text(json.dumps(manifest, ensure_ascii=False, indent=2),
+                                                    encoding="utf-8")
         self.progress(1.0, f"완료! {out.name} ({total:.1f}초, 음성: {', '.join(engines)})")
         return {
             "video": out, "srt": srt, "cover": cover, "caption": caption,
-            "script": self.work_dir / "script.json", "duration": total, "tts_engines": engines,
+            "script": self.work_dir / "script.json", "publish": self.work_dir / "publish.json",
+            "duration": total, "tts_engines": engines,
         }

@@ -10,7 +10,7 @@
 | **자동 프레임 편집** | 세로 사진은 꽉 채우고 피사체 쪽으로 크롭, 가로/정사각형은 블러 배경 + 켄 번즈 줌·팬 |
 | | 영상은 선명도·움직임 점수로 **가장 좋은 구간을 자동 선택**, 가로 영상을 세로로 자를 때 **피사체를 따라 카메라 이동** |
 | | 장면 길이를 음성 길이에 맞춤, 전환 효과(페이드·슬라이드), 배경음악 자동 더킹(말할 때 작아짐), 인스타 권장 음량(-14 LUFS) |
-| **결과물** | `reel.mp4`, 자막 `reel.srt`, 표지 `cover.jpg`, 게시글 `caption.txt`, 대본 `script.json` |
+| **결과물** | `reel.mp4`, 자막 `reel.srt`, 표지 `cover.jpg`, 게시글 `caption.txt`, 대본 `script.json`, 장면별 대사 `narration.json`, 업로드 정보 `publish.json` |
 
 자막·제목은 릴스 화면 UI(아래 캡션, 오른쪽 버튼)에 가리지 않는 안전 영역에 배치됩니다.
 
@@ -72,6 +72,8 @@ python make_reel.py 사진폴더/ --name "치즈 돈까스" --category food --pr
 | `--subs` | `highlight` 단어 강조 · `plain` · `off` |
 | `--original-audio 0.3` | 원본 영상 소리를 30% 크기로 섞기 (ASMR·지글지글 소리에 좋음) |
 | `--sponsored` | 협찬·광고 표기 (#광고, 게시글 첫 줄 [광고]) |
+| `--info-json info.json` | 리뷰 정보를 JSON 파일로 (구글 시트 한 줄을 옮길 때) |
+| `--voice-dir 폴더` | 장면별 음성 파일(01.mp3, 02.wav …)을 AI 음성 대신 사용 — 내 녹음, Higgsfield·ElevenLabs 음성 등. 앞뒤 무음 자동 제거 |
 | `--script-only` / `--from-json` | 대본만 만들고 `script.json` 을 고친 뒤 그걸로 렌더 |
 
 ### 대본 직접 쓰기 (`--script 대본.txt` 또는 웹에서 "직접 쓰기")
@@ -97,7 +99,30 @@ python make_reel.py 사진폴더/ --name "치즈 돈까스" --category food --pr
 - 자막 폰트를 바꾸려면 `fonts/Pretendard-ExtraBold.otf` 를 다른 폰트로 바꾸고 `reels/fonts.py` 의 이름을 수정하세요.
 - 15~30초 분량이 끝까지 보는 비율이 높습니다. 대본 화면에 예상 길이가 표시됩니다.
 
-## 6. 구조
+## 6. Claude + 연결된 MCP 로 더 하기
+
+Claude Code 에서 이 저장소를 열면 `.claude/skills/review-reels` 스킬이 자동으로 쓰입니다.
+"드라이브에 있는 돈까스 사진으로 릴스 만들고 금요일 저녁에 인스타 예약해 줘"처럼 말하면, 단계마다 알맞은 MCP 를 씁니다.
+
+| 하고 싶은 일 | 쓰는 MCP | 비고 |
+|---|---|---|
+| 대본을 사진 보고 쓰기 | Claude 자체 | API 키 없이도 됨 |
+| 더 자연스러운 한국어 음성 · **내 목소리** | Higgsfield (`qwen_audio_tts`, 보이스 클론) | 크레딧 사용 → 미리 비용 안내 후 진행 |
+| 직접 녹음한 내레이션 잡음 제거 | Adobe 음성 보정 | |
+| 어두운 음식 사진 보정 · 제품 흰 배경 누끼 | Adobe 자동 톤 · 배경 제거 | |
+| 저작권 걱정 없는 배경음악 | Higgsfield 음악 생성 | 크레딧 사용 |
+| 인스타 유행 음원 고르기 | Spotify 검색 → Metricool 예약 시 인스타 음원 연결 | 인스타 비즈니스 계정만 |
+| 올리기 전 바이럴 점수 | Higgsfield 바이럴 예측 | 크레딧 사용 |
+| 완성 영상 보관 | Google Drive | |
+| 여러 상품 줄줄이 만들기 · 성과 기록 | Google Sheets (콘텐츠 관리표) 또는 Notion | |
+| 인스타 업로드 예약 · 추천 시간 · 성과 | Metricool | **Metricool 에 인스타 계정 연결 필요** |
+| 업로드 알림 | Google Calendar | |
+
+- 돈(크레딧)이 드는 생성, 예약 게시, 공개 공유는 Claude 가 **항상 먼저 확인**합니다. 예약 기본값은 "임시저장(draft)"입니다.
+- 웹 화면에서도 2단계의 **"내 목소리 / 다른 AI 음성 파일"** 칸에 장면별 음성을 올리면 그대로 쓰입니다.
+- Metricool 예약 값은 `python -m reels.publish metricool --manifest 결과/publish.json --media-url <영상 URL> --at 2026-12-01T19:30` 으로 만듭니다.
+
+## 7. 구조
 
 ```
 review-reels/
@@ -110,5 +135,7 @@ review-reels/
    ├─ tts.py           edge-tts (단어 타이밍) → gTTS → 무음
    ├─ subtitles.py     단어 정렬 · 자막 덩어리 · ASS 스타일 · SRT
    ├─ render.py        ffmpeg 컷 렌더 · xfade 전환 · 오디오 믹스(더킹 · loudnorm)
+   ├─ publish.py       publish.json → Metricool 예약 페이로드
    └─ pipeline.py      전체 흐름
+../.claude/skills/review-reels/SKILL.md   Claude 용 작업 순서 (MCP 배치 · 확인 규칙)
 ```
