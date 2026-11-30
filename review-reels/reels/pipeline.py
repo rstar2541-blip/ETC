@@ -21,8 +21,9 @@ from .tts import synthesize_all
 class Project:
     def __init__(self, work_dir: Path, media_paths: list[Path], info: ReviewInfo, options: Options,
                  log=print, progress=None):
-        self.work_dir = ensure_dir(Path(work_dir))
-        self.media_paths = [Path(p) for p in media_paths]
+        # ffmpeg 를 work_dir 에서 실행하므로 상대 경로(-o output 등)를 절대 경로로 바꿔 둔다
+        self.work_dir = ensure_dir(Path(work_dir).resolve())
+        self.media_paths = [Path(p).resolve() for p in media_paths]
         self.info = info
         self.opt = options
         self.log = log
