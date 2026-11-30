@@ -1,0 +1,6 @@
+# 공개 저장소: 사용자 사진·영상·작업물은 올리지 않는다
+projects/*
+!projects/.gitkeep
+fonts/*
+!fonts/.gitkeep
+__pycache__/

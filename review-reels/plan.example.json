@@ -1,0 +1,91 @@
+{
+  "project": "example-matjip",
+  "title": "성수 ○○식당 솔직 후기",
+  "category": "맛집",
+  "tone": "솔직·간결",
+  "sponsored": false,
+  "canvas": { "width": 1080, "height": 1920, "fps": 30 },
+  "font": null,
+  "original_audio_volume": 0.6,
+  "bgm": { "file": null, "idea": "로파이 힙합, 90BPM, 보컬 없음", "volume": 0.15 },
+  "narration": { "file": null, "volume": 1.0 },
+  "cuts": [
+    {
+      "id": 1,
+      "section": "후킹",
+      "source": "input/hook_dish.mp4",
+      "start": 0.0,
+      "duration": 2.0,
+      "fit": "auto",
+      "subtitle": "웨이팅 1시간,\n그 값 할까?",
+      "narration": "웨이팅 한 시간, 진짜 그 값 할까요?"
+    },
+    {
+      "id": 2,
+      "section": "소개",
+      "source": "input/exterior.jpg",
+      "duration": 3.0,
+      "motion": "zoom_in",
+      "subtitle": "성수 ○○식당",
+      "narration": "성수동 ○○식당 다녀왔습니다."
+    },
+    {
+      "id": 3,
+      "section": "포인트1",
+      "source": "input/dish_closeup.mp4",
+      "start": 1.0,
+      "duration": 4.0,
+      "subtitle": "① 육즙이 진짜 많음",
+      "narration": "첫째, 한 입 자르면 육즙이 바로 나옵니다."
+    },
+    {
+      "id": 4,
+      "section": "포인트2",
+      "source": "input/menu.jpg",
+      "duration": 4.0,
+      "motion": "pan_down",
+      "subtitle": "② 2인 세트 32,000원",
+      "subtitle_style": "Info",
+      "narration": "둘째, 2인 세트가 삼만 이천 원. 양 생각하면 괜찮아요."
+    },
+    {
+      "id": 5,
+      "section": "포인트2",
+      "source": "input/dish_photo.jpg",
+      "duration": 3.0,
+      "motion": "zoom_in",
+      "subtitle": "",
+      "narration": "",
+      "ai": {
+        "model": "kling3_0",
+        "duration": 3,
+        "settings": { "aspect_ratio": "9:16", "sound": "off", "mode": "std" },
+        "prompt": "Slow dolly-in camera move toward the plate. The food, plate, table and lighting stay exactly as in the photo. No added steam, garnish, sauce, hands or people. Static subject, camera motion only.",
+        "reason": "정지 사진에 카메라 움직임만 추가 (음식 모양·양은 그대로)",
+        "credits": 4.5,
+        "status": "planned",
+        "job_id": null,
+        "output": null
+      }
+    },
+    {
+      "id": 6,
+      "section": "장단점",
+      "source": "input/interior.jpg",
+      "duration": 4.0,
+      "motion": "pan_left",
+      "subtitle": "장점: 양 많음, 고기 질 좋음\n단점: 웨이팅 김, 좌석 좁음",
+      "narration": "장점은 양이랑 고기 질, 단점은 웨이팅이랑 좁은 자리."
+    },
+    {
+      "id": 7,
+      "section": "결론",
+      "source": "input/hook_dish.mp4",
+      "start": 1.0,
+      "duration": 3.0,
+      "subtitle": "재방문? 평일 점심이면 O",
+      "subtitle_style": "Hook",
+      "narration": "결론, 평일 점심이면 재방문 의사 있습니다."
+    }
+  ]
+}
