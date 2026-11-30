@@ -1,0 +1,174 @@
+"""전체 흐름: 미디어 분석 → 대본 → AI 음성 → 타임라인 → 컷 렌더 → 합성."""
+
+from __future__ import annotations
+
+import json
+import math
+import shutil
+from pathlib import Path
+
+from . import ff
+from .config import FPS, Options, ReviewInfo, ensure_dir
+from .fonts import find_font
+from .media import Media, choose_segment, prepare_media, track_points
+from .render import XFADE_FRAMES, AudioClip, compose, effective_mode, render_shot
+from .script import Script, generate_script, parse_manual
+from .subtitles import SceneSubs, clean_text, token_times, write_ass, write_srt
+from .tts import synthesize_all
+
+
+class Project:
+    def __init__(self, work_dir: Path, media_paths: list[Path], info: ReviewInfo, options: Options,
+                 log=print, progress=None):
+        self.work_dir = ensure_dir(Path(work_dir))
+        self.media_paths = [Path(p) for p in media_paths]
+        self.info = info
+        self.opt = options
+        self.log = log
+        self._progress = progress or (lambda f, msg="": None)
+        self.media: list[Media] = []
+
+    def progress(self, frac: float, msg: str = "") -> None:
+        self._progress(max(0.0, min(1.0, frac)), msg)
+        if msg:
+            self.log(msg)
+
+    # ------------------------------------------------------------ 1. 분석
+    def analyze(self) -> list[Media]:
+        ff.check_ffmpeg()
+        self.progress(0.02, "사진·영상 분석 중…")
+        self.media = prepare_media(self.media_paths, self.work_dir, self.log)
+        return self.media
+
+    # ------------------------------------------------------------ 2. 대본
+    def make_script(self, manual_text: str | None = None) -> Script:
+        if not self.media:
+            self.analyze()
+        self.progress(0.12, "대본 만드는 중…")
+        if manual_text and manual_text.strip():
+            sc = parse_manual(manual_text, self.info, len(self.media))
+        else:
+            sc = generate_script(self.info, self.media, self.opt.script_mode, self.opt.model, self.log)
+        (self.work_dir / "script.json").write_text(json.dumps(sc.to_dict(), ensure_ascii=False, indent=2),
+                                                   encoding="utf-8")
+        return sc
+
+    # ------------------------------------------------------------ 3. 렌더
+    def render(self, script: Script, out_name: str = "reel.mp4") -> dict:
+        if not self.media:
+            self.analyze()
+        opt = self.opt
+        script.fill_missing_media(len(self.media))
+        scenes = [s for s in script.scenes if clean_text(s.narration)]
+        if not scenes:
+            raise ValueError("대본에 장면이 없습니다.")
+        n = len(scenes)
+
+        # AI 음성
+        self.progress(0.18, f"AI 음성 만드는 중… ({n}개 장면)")
+        speeches = synthesize_all([clean_text(s.narration) for s in scenes], self.work_dir / "voice",
+                                  opt.voice, opt.rate, opt.tts, self.log)
+
+        # 타임라인 (프레임 단위로 계산해서 오차 없음)
+        xf = XFADE_FRAMES if (opt.transition != "none" and n > 1) else 0
+        xf_s = xf / FPS
+        frames, starts, voice_at = [], [], []
+        t_frames = 0
+        for i, sp in enumerate(speeches):
+            lead = 0.15 if i == 0 else xf_s * 0.7 + 0.05
+            tail = 0.30 + (xf_s if i < n - 1 else 0.7)
+            d = max(1.4, lead + sp.duration + tail)
+            f = int(math.ceil(d * FPS))
+            start = (t_frames - xf * i) / FPS
+            frames.append(f)
+            starts.append(start)
+            voice_at.append(start + lead)
+            t_frames += f
+        total = (sum(frames) - xf * (n - 1)) / FPS
+        self.log(f"예상 영상 길이: {total:.1f}초")
+        if total > 90:
+            self.log("⚠ 90초가 넘습니다. 릴스는 짧을수록 끝까지 보는 비율이 높아요.")
+
+        # 컷 렌더
+        shot_dir = ensure_dir(self.work_dir / "shots")
+        used: dict[int, list[tuple[float, float]]] = {}
+        originals: list[AudioClip] = []
+        scene_shots: list[list[Path]] = []
+        total_shots = sum(len(s.media) for s in scenes)
+        done = 0
+        variant = 0
+        for i, sc in enumerate(scenes):
+            k = len(sc.media)
+            base = frames[i] // k
+            sizes = [base] * (k - 1) + [frames[i] - base * (k - 1)]
+            paths, cursor = [], 0
+            for j, (mi, fr) in enumerate(zip(sc.media, sizes)):
+                m = self.media[mi]
+                mode = effective_mode(m, opt.frame_mode)
+                out = shot_dir / f"sc{i:02d}_{j}.mp4"
+                at = starts[i] + cursor / FPS
+                length = fr / FPS
+                if m.kind == "video":
+                    s0, src_len = choose_segment(m, length, used.setdefault(mi, []))
+                    used[mi].append((s0, s0 + src_len))
+                    track = track_points(m, s0, src_len) if mode == "fill" and m.aspect > 9 / 16 else None
+                    render_shot(m, out, fr, mode, start=s0, src_len=src_len, track=track)
+                    if opt.original_audio > 0 and m.has_audio:
+                        originals.append(AudioClip(m.path, at, opt.original_audio, s0, min(src_len, length)))
+                else:
+                    render_shot(m, out, fr, mode, variant=variant)
+                    variant += 1
+                paths.append(out)
+                cursor += fr
+                done += 1
+                self.progress(0.25 + 0.55 * done / total_shots, f"장면 {i + 1}/{n} 편집 중… ({m.src.name})")
+            scene_shots.append(paths)
+
+        # 자막
+        self.progress(0.82, "자막 만드는 중…")
+        subs = []
+        for i, (sc, sp) in enumerate(zip(scenes, speeches)):
+            toks = token_times(sp.text, sp.words, sp.duration)
+            subs.append(SceneSubs(starts[i], starts[i] + frames[i] / FPS, voice_at[i], toks, sc.emphasis))
+        ass_name = fonts_rel = None
+        needs_ass = opt.subtitle_style != "off" or opt.show_title or any(s.emphasis for s in scenes)
+        cues = []
+        ass_path = self.work_dir / "reel.ass"
+        if needs_ass:
+            font = find_font(self.log)
+            fdir = ensure_dir(self.work_dir / "_fonts")
+            target = fdir / font.file.name
+            if not target.exists():
+                shutil.copy2(font.file, target)
+            cues = write_ass(ass_path, font.family, script.title, subs, total, opt.subtitle_style, opt.show_title)
+            ass_name, fonts_rel = ass_path.name, fdir.name
+        else:
+            from .subtitles import make_cues, Token
+            for s in subs:
+                cues += make_cues([Token(t.text, t.start + s.voice_at, t.end + s.voice_at) for t in s.tokens])
+
+        # 합성
+        self.progress(0.85, "영상 합치는 중… (전환 효과 · 자막 · 음성 · 배경음악)")
+        voices = [AudioClip(sp.path, voice_at[i]) for i, sp in enumerate(speeches) if sp.path]
+        bgm = None
+        if opt.bgm and Path(opt.bgm).exists():
+            bgm = AudioClip(Path(opt.bgm).resolve(), 0.0, opt.bgm_volume)
+        out = self.work_dir / out_name
+        compose(self.work_dir, scene_shots, frames, opt.transition, voices, originals, bgm,
+                ass_name, fonts_rel, out)
+
+        # 부가 파일
+        srt = self.work_dir / "reel.srt"
+        write_srt(srt, cues)
+        cover = self.work_dir / "cover.jpg"
+        ff.run(["-ss", f"{min(1.0, total / 2):.2f}", "-i", str(out), "-frames:v", "1", "-q:v", "2", str(cover)])
+        caption = self.work_dir / "caption.txt"
+        caption.write_text(script.caption_text() + "\n", encoding="utf-8")
+        (self.work_dir / "script.json").write_text(json.dumps(script.to_dict(), ensure_ascii=False, indent=2),
+                                                   encoding="utf-8")
+        engines = sorted({sp.engine for sp in speeches})
+        self.progress(1.0, f"완료! {out.name} ({total:.1f}초, 음성: {', '.join(engines)})")
+        return {
+            "video": out, "srt": srt, "cover": cover, "caption": caption,
+            "script": self.work_dir / "script.json", "duration": total, "tts_engines": engines,
+        }

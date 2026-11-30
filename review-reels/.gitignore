@@ -1,0 +1,7 @@
+workspace/
+output/
+fonts/*.otf
+fonts/*.ttf
+.venv/
+__pycache__/
+*.pyc
