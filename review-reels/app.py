@@ -206,10 +206,21 @@ def job_file(job_id: str, name: str):
 
 
 def main() -> None:
+    import os
+    import socket
+
     host, port = "127.0.0.1", 7860
     url = f"http://{host}:{port}"
-    print(f"\n  리뷰 릴스 메이커 실행 중 → {url}\n  (종료: Ctrl+C)\n")
-    threading.Timer(1.2, lambda: webbrowser.open(url)).start()
+    with socket.socket() as s:
+        if s.connect_ex((host, port)) == 0:
+            print(f"\n  이미 실행 중입니다 → {url}  (Codespaces 는 '포트' 탭에서 7860 을 여세요)\n")
+            return
+    if os.environ.get("CODESPACES"):
+        print("\n  리뷰 릴스 메이커 실행 중 → 브라우저 새 탭이 자동으로 열립니다."
+              "\n  안 열리면 아래 '포트' 탭에서 7860 의 🌐 아이콘을 누르세요. (종료: Ctrl+C)\n")
+    else:
+        print(f"\n  리뷰 릴스 메이커 실행 중 → {url}\n  (종료: Ctrl+C)\n")
+        threading.Timer(1.2, lambda: webbrowser.open(url)).start()
     app.run(host=host, port=port, debug=False, threaded=True)
 
 

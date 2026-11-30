@@ -1,0 +1,118 @@
+name: Review Reels
+
+# reels-inbox/<이름>/ 폴더에 사진·영상과 info.txt 를 올리면 릴스를 만들어
+# 이 실행의 Artifacts 와 Releases 에 올립니다.
+on:
+  push:
+    paths:
+      - 'reels-inbox/**'
+  workflow_dispatch:
+    inputs:
+      folder:
+        description: 'reels-inbox 안의 폴더 이름 (비우면 _ 로 시작하지 않는 모든 폴더)'
+        required: false
+        default: ''
+      release:
+        description: 'Releases 에도 올리기'
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: review-reels-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Find folders to render
+        id: find
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+          INPUT_FOLDER: ${{ github.event.inputs.folder }}
+        run: |
+          set -euo pipefail
+          : > folders.txt
+          if [ "$EVENT" = "workflow_dispatch" ]; then
+            if [ -n "$INPUT_FOLDER" ]; then
+              d="reels-inbox/${INPUT_FOLDER#reels-inbox/}"
+              [ -d "$d" ] && echo "$d" >> folders.txt || echo "::error::폴더가 없습니다: $d"
+            else
+              find reels-inbox -mindepth 1 -maxdepth 1 -type d ! -name '_*' | sort >> folders.txt || true
+            fi
+          else
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ]; then
+              gh api "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA" --jq '.files[].filename' > changed.txt
+            else
+              gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" --jq '.files[].filename' > changed.txt
+            fi
+            { grep '^reels-inbox/[^/]*/' changed.txt || true; } | cut -d/ -f1-2 | sort -u | while IFS= read -r d; do
+              case "$(basename "$d")" in _*) continue ;; esac
+              [ -d "$d" ] && echo "$d"
+            done >> folders.txt
+          fi
+          echo "만들 폴더:"; cat folders.txt
+          echo "count=$(grep -c . folders.txt || true)" >> "$GITHUB_OUTPUT"
+
+      - name: Install ffmpeg
+        if: steps.find.outputs.count != '0'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends ffmpeg
+
+      - uses: actions/setup-python@v5
+        if: steps.find.outputs.count != '0'
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: review-reels/requirements.txt
+
+      - name: Install packages
+        if: steps.find.outputs.count != '0'
+        run: pip install -r review-reels/requirements.txt gTTS
+
+      # 저장소 Settings → Secrets and variables → Actions 에 ANTHROPIC_API_KEY 를 넣으면
+      # Claude 가 사진을 보고 대본을 씁니다. 없으면 info.txt 로 템플릿 대본을 만듭니다.
+      - name: Render reels
+        if: steps.find.outputs.count != '0'
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: python review-reels/run_folder.py --list folders.txt --out-root out
+
+      - uses: actions/upload-artifact@v4
+        if: always() && steps.find.outputs.count != '0'
+        with:
+          name: review-reels-${{ github.run_number }}
+          path: |
+            out/*/reel.mp4
+            out/*/cover.jpg
+            out/*/reel.srt
+            out/*/caption.txt
+            out/*/script.json
+            out/*/publish.json
+          if-no-files-found: ignore
+
+      - name: Publish releases
+        if: always() && steps.find.outputs.count != '0' && (github.event_name == 'push' || github.event.inputs.release == 'true')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          i=0
+          while IFS= read -r d; do
+            o="out/$(basename "$d")"
+            [ -f "$o/reel.mp4" ] || continue
+            i=$((i + 1))
+            tag="reel-${GITHUB_RUN_NUMBER}-${i}"
+            title=$(python -c "import json,sys; print(json.load(open(sys.argv[1], encoding='utf-8'))['title'])" "$o/publish.json")
+            gh release create "$tag" \
+              "$o/reel.mp4#릴스 영상 (MP4)" "$o/cover.jpg#표지 이미지" "$o/reel.srt#자막 (SRT)" "$o/caption.txt#게시글 문구" \
+              --title "🎬 $title" --notes-file "$o/release.md" --target "$GITHUB_SHA" --latest=false
+            echo "- [$title]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
+          done < folders.txt

@@ -11,6 +11,11 @@ MCP 가 없거나 실패하면 그 단계는 기본 엔진으로 넘어가고 �
 
 MCP 도구는 지연 로딩이다. 쓰기 직전에 `ToolSearch` 로 `select:<도구이름>` 을 불러온다.
 
+## 0-1. 어디서 돌릴지
+- **GitHub Actions (설치 없음)**: `reels-inbox/<이름>/` 에 사진·영상과 `info.txt`(한국어 "항목: 값", 양식 `reels-inbox/_양식/info.txt`)를 커밋하면 `.github/workflows/review-reels.yml` 이 렌더해서 Releases·Artifacts 에 올린다. 사용자가 "깃허브에서", "설치 없이" 를 원하면 이 경로를 쓴다. Claude 가 할 일은 폴더와 info.txt(또는 `대본.txt`/`script.json`, `음성/01.mp3…`, `bgm.mp3`)를 만들어 커밋·푸시하고, 실행 결과를 `gh api repos/<owner>/<repo>/actions/runs` 로 확인하는 것이다. 저장소가 공개면 올리는 사진·영상이 공개된다는 점을 먼저 알린다.
+- **Codespaces**: `.devcontainer/devcontainer.json` 이 ffmpeg·패키지를 설치하고 웹 화면(7860)을 띄운다.
+- **로컬/이 세션**: 아래 0 의 명령으로 직접 렌더한다.
+
 ## 0. 시작 점검
 
 ```bash

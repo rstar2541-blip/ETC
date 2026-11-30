@@ -16,6 +16,28 @@
 
 ---
 
+## 0. 설치 없이 GitHub 에서 쓰기 ☁️
+
+PC 에 Python·ffmpeg 를 설치하지 않고 **GitHub 클라우드에서** 바로 쓸 수 있어요. 두 가지 방법이 있습니다.
+
+### A. 사진만 올리면 자동으로 만들기 (GitHub Actions) — 추천
+1. 저장소의 [`reels-inbox/`](../reels-inbox) 폴더에서 **Add file → Create new file** → 이름에 `치즈돈까스/info.txt` 입력 → [양식](../reels-inbox/_양식/info.txt) 내용을 붙여 넣고 고쳐서 **Commit changes**.
+2. 그 폴더에서 **Add file → Upload files** 로 사진·영상을 올리고 **Commit changes**.
+3. 3~5분 뒤 **Actions** 탭이 ✅ 가 되면, **Releases** 에서 `reel.mp4` · `cover.jpg` · `caption.txt` 를 받아요.
+   (실행 화면의 **Summary** 에 게시글 문구와 장면별 대사가 바로 보여요.)
+- AI 음성(무료 Edge 음성)은 GitHub 서버에서 정상적으로 만들어져요.
+- `Settings → Secrets and variables → Actions` 에 `ANTHROPIC_API_KEY` 를 넣으면 Claude 가 사진을 보고 대본을 써요.
+- 공개 저장소의 Actions 는 무료, 비공개 저장소는 무료 플랜 기준 매달 일정 시간(분)이 제공돼요. 릴스 1개에 약 3~5분 걸려요.
+
+### B. 브라우저 안에서 웹 화면 쓰기 (GitHub Codespaces)
+1. 저장소 첫 화면 **Code → Codespaces → Create codespace on (브랜치)** 를 눌러요.
+2. 처음 한 번 2~4분 동안 ffmpeg·패키지가 자동 설치되고, **리뷰 릴스 메이커 웹 화면이 새 탭으로 열려요.**
+   (안 열리면 아래 **포트** 탭에서 7860 의 🌐 아이콘)
+3. 사용법은 아래 "2. 실행" 의 웹 화면과 같아요. 결과는 화면에서 바로 내려받아요.
+- Codespaces 는 개인 계정에 매달 무료 사용 시간이 있어요. 다 쓰면 멈추니까, 끝나면 **Codespaces 목록에서 Stop** 하세요.
+
+> ⚠ **공개 저장소**에 올린 사진·영상과 Releases 의 완성본은 누구나 볼 수 있어요. 얼굴·집·위치가 나오면 저장소를 비공개로 바꾸거나 비공개 저장소에서 쓰세요.
+
 ## 1. 설치 (처음 한 번)
 
 1. **Python 3.10 이상** — https://www.python.org/downloads/ (Windows 는 설치 시 *Add to PATH* 체크)
@@ -132,6 +154,7 @@ Claude Code 에서 이 저장소를 열면 `.claude/skills/review-reels` 스킬�
 review-reels/
 ├─ app.py              웹 화면 (Flask, 127.0.0.1:7860)
 ├─ make_reel.py        명령줄 버전
+├─ run_folder.py       폴더 하나(사진+info.txt) → 릴스 (GitHub Actions 가 사용)
 ├─ static/index.html   업로드 · 대본 편집 · 결과 화면
 └─ reels/
    ├─ media.py         사진 보정(EXIF·HEIC) · 피사체 중심 · 영상 구간 점수 · 크롭 추적
@@ -139,7 +162,11 @@ review-reels/
    ├─ tts.py           edge-tts (단어 타이밍) → gTTS → 무음
    ├─ subtitles.py     단어 정렬 · 자막 덩어리 · ASS 스타일 · SRT
    ├─ render.py        ffmpeg 컷 렌더 · xfade 전환 · 오디오 믹스(더킹 · loudnorm)
-   ├─ publish.py       publish.json → Metricool 예약 페이로드
+   ├─ publish.py       publish.json → Metricool 예약 페이로드 · 업로드용 미리보기본
+   ├─ folder.py        info.txt(한국어 "항목: 값") 읽기
    └─ pipeline.py      전체 흐름
 ../.claude/skills/review-reels/SKILL.md   Claude 용 작업 순서 (MCP 배치 · 확인 규칙)
+../.github/workflows/review-reels.yml    reels-inbox/ 에 올리면 자동 렌더 → Releases
+../.devcontainer/devcontainer.json       Codespaces 에서 웹 화면 자동 실행
+../reels-inbox/                          올리는 곳 (README · _양식/info.txt · 샘플)
 ```
