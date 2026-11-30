@@ -77,9 +77,34 @@ def metricool_info(manifest: dict, media_url: str, at: str, tz: str, mode: str =
     return info, warnings
 
 
+def make_preview(video: Path, out: Path, max_mb: float = 2.9) -> dict:
+    """커넥터 업로드 한도(약 3MB)에 맞춘 720p 미리보기본. 크기를 넘으면 비트레이트를 낮춰 다시 만든다."""
+    import hashlib
+
+    from . import ff
+
+    dur = max(1.0, ff.duration_of(video))
+    total_kbps = max_mb * 8 * 1000 / dur * 0.92  # 컨테이너 여유분
+    v_kbps = max(250, int(total_kbps - 96))
+    for _ in range(4):
+        ff.run(["-i", str(video), "-vf", "scale=720:-2", "-c:v", "libx264", "-preset", "medium",
+                "-b:v", f"{v_kbps}k", "-maxrate", f"{int(v_kbps * 1.2)}k", "-bufsize", f"{v_kbps * 2}k",
+                "-c:a", "aac", "-b:a", "96k", "-movflags", "+faststart", str(out)])
+        size = out.stat().st_size
+        if size <= max_mb * 1024 * 1024:
+            break
+        v_kbps = max(150, int(v_kbps * 0.8))
+    digest = hashlib.sha256(out.read_bytes()).hexdigest()
+    return {"path": str(out.resolve()), "mb": round(out.stat().st_size / 1024 / 1024, 2), "sha256": digest,
+            "drive_file_ref": f"sha256:{digest}:{out.resolve().as_posix()}"}
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(prog="python -m reels.publish", description="업로드 예약용 값 만들기")
     sub = ap.add_subparsers(dest="cmd", required=True)
+    pv = sub.add_parser("preview", help="커넥터 업로드용 작은 미리보기본 (기본 2.9MB 이하, 720p)")
+    pv.add_argument("--manifest", required=True, help="렌더 결과 폴더의 publish.json")
+    pv.add_argument("--max-mb", type=float, default=2.9)
     m = sub.add_parser("metricool", help="Metricool createScheduledPost 의 date/info 생성")
     m.add_argument("--manifest", required=True, help="렌더 결과 폴더의 publish.json")
     m.add_argument("--media-url", required=True, help="영상 URL (구글 드라이브 링크 또는 공개 URL)")
@@ -97,6 +122,12 @@ def main(argv: list[str] | None = None) -> int:
     a = ap.parse_args(argv)
 
     manifest = json.loads(Path(a.manifest).read_text(encoding="utf-8"))
+    if a.cmd == "preview":
+        video = Path(manifest["video"])
+        res = make_preview(video, video.with_name("reel_preview.mp4"), a.max_mb)
+        json.dump(res, sys.stdout, ensure_ascii=False, indent=2)
+        print()
+        return 0
     info, warnings = metricool_info(manifest, a.media_url, a.at, a.tz, a.mode, a.type, a.ai_label,
                                     a.ig_audio, a.first_comment, a.cover_url, a.collab)
     out = {"date": _iso_with_offset(a.at, a.tz), "info": json.dumps(info, ensure_ascii=False), "warnings": warnings}

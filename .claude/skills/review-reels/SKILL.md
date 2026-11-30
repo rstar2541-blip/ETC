@@ -108,12 +108,15 @@ ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -fr
   3. 훅 점수가 낮으면 첫 장면 대사나 컷을 바꾸자고 제안한다.
 
 ### G. 보관과 기록
-- **Drive 보관**: 폴더 "리뷰 릴스"가 없으면 `create_file(title, contentMimeType: "application/vnd.google-apps.folder")` 로 만든다. 그다음 영상을 올린다.
-  ```bash
-  sha256sum OUT/reel.mp4      # → <hex>
-  ```
-  `create_file` 에 넘길 값: `{"title": "<상품>_릴스.mp4", "parentId": <폴더 id>, "contentMimeType": "video/mp4", "disableConversionToGoogleType": true, "base64Content": "sha256:<hex>:<reel.mp4 절대경로>"}`.
-  파일 내용은 앱이 채워 넣으므로 base64 를 직접 쓰지 않는다. 표지(`cover.jpg`, image/jpeg)도 같은 방식으로 올린다.
+- **Drive 보관**: 폴더 "리뷰 릴스"가 있는지 `search_files` 로 찾고, 없으면 `create_file(title, contentMimeType: "application/vnd.google-apps.folder")` 로 만든다.
+  - ⚠ **커넥터 호출 한 번에 파일은 약 3MB 까지**다. 1080p 릴스 원본(보통 6~15MB)은 커넥터로 못 올린다. 한도를 넘는 파일을 잘라 보내거나 몰래 다른 방법으로 보내지 말고, 아래 중에서 사용자에게 고르게 한다.
+    1. **사용자 PC 에서 작업할 때 (가장 좋음)**: Google Drive 데스크톱의 동기화 폴더로 바로 렌더한다 → 원본 화질 그대로 자동 업로드된다.
+       `-o "<내 드라이브 경로>/리뷰 릴스/<상품>"` (Windows 예: `G:/내 드라이브/리뷰 릴스/돈까스`, macOS 예: `~/Library/CloudStorage/GoogleDrive-…/내 드라이브/리뷰 릴스/돈까스`).
+    2. **미리보기본 올리기 (화질 낮춤, 동의 필요)**: `python -m reels.publish preview --manifest OUT/publish.json` 로 720p·2.9MB 이하 `reel_preview.mp4` 를 만든다. 출력의 `drive_file_ref` 를 그대로 쓴다.
+    3. 원본은 사용자가 직접 올린다 (파일 전달).
+  - 커넥터로 올릴 때: `create_file` 에 `{"title": "<상품>_릴스.mp4", "parentId": <폴더 id>, "contentMimeType": "video/mp4", "disableConversionToGoogleType": true, "base64Content": "sha256:<hex>:<절대경로>"}` 를 넘긴다 (`sha256sum` 으로 hex 를 구한다).
+    파일 내용은 앱이 채워 넣으므로 base64 를 직접 쓰지 않는다. 표지(`cover.jpg`, image/jpeg, 보통 0.3MB 안팎)도 같은 방식으로 올린다.
+  - Metricool 예약에는 **원본 화질** 링크를 쓴다. 미리보기본은 예약에 쓰지 않는다.
 - **기록**: 사용자가 정한 곳 하나에만 남긴다. 시트면 `append_values` 로 `[날짜, 상품, 길이, Drive 링크, 예약 시각, 상태]` 를 넣는다. Notion 이면 `notion-create-pages` 로 남기되, 위치를 정하지 않았으면 비공개 초안으로 만든다.
 
 ### H. 인스타 예약 (Metricool)

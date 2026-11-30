@@ -113,13 +113,17 @@ Claude Code 에서 이 저장소를 열면 `.claude/skills/review-reels` 스킬�
 | 저작권 걱정 없는 배경음악 | Higgsfield 음악 생성 | 크레딧 사용 |
 | 인스타 유행 음원 고르기 | Spotify 검색 → Metricool 예약 시 인스타 음원 연결 | 인스타 비즈니스 계정만 |
 | 올리기 전 바이럴 점수 | Higgsfield 바이럴 예측 | 크레딧 사용 |
-| 완성 영상 보관 | Google Drive | |
+| 완성 영상 보관 | Google Drive | 커넥터는 파일당 약 3MB → 원본은 아래 '드라이브 보관' 참고 |
 | 여러 상품 줄줄이 만들기 · 성과 기록 | Google Sheets (콘텐츠 관리표) 또는 Notion | |
 | 인스타 업로드 예약 · 추천 시간 · 성과 | Metricool | **Metricool 에 인스타 계정 연결 필요** |
 | 업로드 알림 | Google Calendar | |
 
 - 돈(크레딧)이 드는 생성, 예약 게시, 공개 공유는 Claude 가 **항상 먼저 확인**합니다. 예약 기본값은 "임시저장(draft)"입니다.
 - 웹 화면에서도 2단계의 **"내 목소리 / 다른 AI 음성 파일"** 칸에 장면별 음성을 올리면 그대로 쓰입니다.
+- **드라이브 보관**: 커넥터로는 파일 하나에 약 3MB 까지만 올라가서 1080p 원본(보통 6~15MB)은 못 올립니다.
+  PC 에서는 Google Drive 데스크톱의 동기화 폴더로 바로 만드세요 → 원본 화질로 자동 업로드됩니다.
+  예) `python make_reel.py 사진폴더/ … -o "G:/내 드라이브/리뷰 릴스/돈까스"`
+  확인용으로만 올릴 때는 `python -m reels.publish preview --manifest 결과/publish.json` 이 720p·3MB 이하 `reel_preview.mp4` 를 만듭니다.
 - Metricool 예약 값은 `python -m reels.publish metricool --manifest 결과/publish.json --media-url <영상 URL> --at 2026-12-01T19:30` 으로 만듭니다.
 
 ## 7. 구조
