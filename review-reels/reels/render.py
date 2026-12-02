@@ -35,9 +35,15 @@ def _blur_bg(src: str, out: str, w: int, h: int) -> str:
             f"scale={w}:{h},eq=brightness=-0.10:saturation=1.15[{out}]")
 
 
-def _zoompan(frames: int, variant: int, strength: float) -> str:
+def _zoompan(frames: int, variant: int, strength: float, focus: tuple[float, float] | None = None) -> str:
+    """켄 번즈 효과. focus(자른 화면 안의 0~1 좌표)가 있으면 그 점(얼굴)을 향해 줌하고 좌우 패닝은 하지 않는다."""
     n = max(1, frames)
     cx, cy = "iw/2-(iw/zoom/2)", "ih/2-(ih/zoom/2)"
+    if focus is not None:
+        fx, fy = focus
+        cx = f"clip({fx:.4f}*iw-iw/zoom/2,0,iw-iw/zoom)"
+        cy = f"clip({fy:.4f}*ih-ih/zoom/2,0,ih-ih/zoom)"
+        variant %= 2
     v = variant % 4
     if v == 0:
         z, x, y = f"1+{strength:.3f}*on/{n}", cx, cy
@@ -62,8 +68,12 @@ def _image_filter(m: Media, mode: str, frames: int, variant: int) -> str:
             cw, ch = w - w % 2, _even(w / target)
             cx = 0
             cy = int(min(max(0, m.center[1] * h - ch / 2), h - ch))
+        focus = None
+        if m.has_face:
+            focus = (min(1.0, max(0.0, (m.center[0] * w - cx) / cw)),
+                     min(1.0, max(0.0, (m.center[1] * h - cy) / ch)))
         return (f"[0:v]crop={cw}:{ch}:{cx}:{cy},scale={2 * W}:{2 * H}:flags=lanczos,setsar=1,"
-                f"{_zoompan(frames, variant, 0.10)},format=yuv420p[v]")
+                f"{_zoompan(frames, variant, 0.10, focus)},format=yuv420p[v]")
     return (f"[0:v]split=2[a][b];{_blur_bg('a', 'bg', 2 * W, 2 * H)};"
             f"[b]scale={2 * (W - 60)}:{2 * 1300}:force_original_aspect_ratio=decrease:flags=lanczos[fg];"
             f"[bg][fg]overlay=(W-w)/2:(H-h)/2-120,setsar=1,{_zoompan(frames, variant % 2, 0.06)},format=yuv420p[v]")

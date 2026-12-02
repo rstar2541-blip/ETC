@@ -3,5 +3,6 @@ edge-tts>=7.4      # 무료 AI 음성 (Microsoft 신경망 TTS, 인터넷 필요
 numpy>=1.24
 Pillow>=10.0
 pillow-heif>=0.16  # 아이폰 HEIC 사진
+opencv-python-headless>=4.8,<5   # 얼굴을 찾아 사람이 잘리지 않게 크롭 (없어도 동작)
 anthropic>=2.14    # (선택) Claude 가 사진을 보고 대본 작성 - ANTHROPIC_API_KEY 필요
 tzdata ; platform_system == "Windows"   # 예약 시간대 계산

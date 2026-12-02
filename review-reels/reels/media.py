@@ -38,6 +38,7 @@ class Media:
     duration: float = 0.0
     has_audio: bool = False
     center: tuple[float, float] = (0.5, 0.5)
+    has_face: bool = False
     sample_fps: float = 4.0
     scores: np.ndarray | None = None
     centers: np.ndarray | None = None  # (N, 2) 정규화 좌표
@@ -105,9 +106,90 @@ def _prepare_image(m_idx: int, src: Path, out_dir: Path) -> Media:
         preview = out_dir / f"m{m_idx:02d}_preview.jpg"
         prev.save(preview, "JPEG", quality=82)
         small = im.convert("L").resize((ANALYSIS_SIZE, ANALYSIS_SIZE), Image.BILINEAR)
-        center = _center_of_interest(np.asarray(small))
+        face = _face_center(im)
+        center = face or _center_of_interest(np.asarray(small))
         return Media(m_idx, src, path, "image", im.width, im.height, center=center,
-                     preview=preview, keyframes=[preview])
+                     has_face=face is not None, preview=preview, keyframes=[preview])
+
+
+# ---------------------------------------------------------------- 얼굴 찾기
+MODEL_DIR = Path(__file__).resolve().parent.parent / "models"
+YUNET_FILE = "face_detection_yunet_2023mar.onnx"
+YUNET_URL = ("https://media.githubusercontent.com/media/opencv/opencv_zoo/main/models/"
+             "face_detection_yunet/face_detection_yunet_2023mar.onnx")
+_yunet = None
+
+
+def _yunet_detector():
+    """OpenCV YuNet 얼굴 검출기 (처음 한 번 230KB 모델을 내려받음). 실패하면 None."""
+    global _yunet
+    if _yunet is not None:
+        return _yunet or None
+    _yunet = False
+    try:
+        import shutil
+        import urllib.request
+
+        import cv2
+
+        path = MODEL_DIR / YUNET_FILE
+        if not path.exists():
+            MODEL_DIR.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_suffix(".part")
+            with urllib.request.urlopen(YUNET_URL, timeout=30) as r, open(tmp, "wb") as f:
+                shutil.copyfileobj(r, f)
+            if tmp.stat().st_size < 100_000:  # LFS 포인터 등 잘못 받은 경우
+                tmp.unlink(missing_ok=True)
+                return None
+            tmp.replace(path)
+        _yunet = cv2.FaceDetectorYN.create(str(path), "", (320, 320), 0.6, 0.3, 5000)
+    except Exception:
+        _yunet = False
+    return _yunet or None
+
+
+def _face_center(im: Image.Image) -> tuple[float, float] | None:
+    """사람이 나오는 사진은 얼굴을 기준으로 자른다 (OpenCV 가 있으면).
+    YuNet(고개 숙임·옆얼굴도 잘 찾음) → Haar(모델 다운로드가 안 될 때) 순서."""
+    try:
+        import cv2
+    except ImportError:
+        return None
+    small = im.copy()
+    small.thumbnail((640, 640))
+    det = _yunet_detector()
+    if det is not None:
+        try:
+            bgr = np.ascontiguousarray(np.asarray(small.convert("RGB"))[:, :, ::-1])
+            h, w = bgr.shape[:2]
+            det.setInputSize((w, h))
+            _, faces = det.detect(bgr)
+            if faces is not None and len(faces):
+                f = max(faces, key=lambda r: r[2] * r[3])
+                return float((f[0] + f[2] / 2) / w), float((f[1] + f[3] / 2) / h)
+            return None
+        except Exception:
+            pass
+    try:
+        gray = cv2.equalizeHist(np.asarray(small.convert("L")))
+        h, w = gray.shape
+        min_side = max(24, min(w, h) // 10)
+        found = []
+        for name, flip in (("haarcascade_frontalface_default.xml", False),
+                           ("haarcascade_profileface.xml", False), ("haarcascade_profileface.xml", True)):
+            casc = cv2.CascadeClassifier(cv2.data.haarcascades + name)
+            img = np.ascontiguousarray(gray[:, ::-1]) if flip else gray
+            for (x, y, fw, fh) in casc.detectMultiScale(img, scaleFactor=1.1, minNeighbors=6,
+                                                        minSize=(min_side, min_side)):
+                if flip:
+                    x = w - x - fw
+                found.append((fw * fh, (x + fw / 2) / w, (y + fh / 2) / h))
+        if not found:
+            return None
+        _, cx, cy = max(found)  # 가장 큰 얼굴
+        return float(cx), float(cy)
+    except Exception:
+        return None
 
 
 # ---------------------------------------------------------------- 영상
