@@ -11,7 +11,15 @@ MCP 가 없거나 실패하면 그 단계는 기본 엔진으로 넘어가고 �
 
 MCP 도구는 지연 로딩이다. 쓰기 직전에 `ToolSearch` 로 `select:<도구이름>` 을 불러온다.
 
-## 0-0. 대화창에 사진·영상을 올리고 "릴스 만들어줘" 라고 할 때 (클라우드 세션)
+## 0-0a. 내 PC 의 Claude 데스크톱 앱(Code)에서 "릴스 만들어줘" 라고 할 때 (로컬 세션)
+- 폴더에 파일을 넣는 것만으로는 아무 일도 일어나지 않는다. 사용자가 대화로 요청해야 시작한다.
+- 소재 위치: 사용자가 말한 폴더(예: `reels-inbox\치즈돈까스`, `C:\Users\…\Pictures\돈까스`)를 쓴다. 위치를 말하지 않았으면 `reels-inbox/` 아래에서 최근에 바뀐 폴더를 보여 주고 확인받는다.
+- 채팅에 끌어다 놓은 이미지는 화면에 보이기만 하고 파일로 저장되지 않을 수 있다. 영상은 특히 그렇다. 원본은 폴더에 넣어 달라고 한다.
+- 준비: `review-reels/.venv` 가 없으면 만들고 `pip install -r review-reels/requirements.txt` 를 실행한다 (Windows 는 `review-reels\.venv\Scripts\python`). `ffmpeg -version` 이 안 되면 설치 방법을 안내하고 멈춘다.
+- 정보 확인 → 대본(C) → 렌더 순서로 한다. 렌더는 `python review-reels/run_folder.py <폴더> -o review-reels/output/<이름>` (폴더에 info.txt 가 없으면 make_reel.py + --info-json) 로 한다. 결과는 `review-reels/output/` 에 둔다 (git 무시 대상이라 실수로 올라가지 않음).
+- 끝나면 결과 경로를 알려 주고 `contact.jpg` 로 검수한 내용을 짧게 보고한다. "깃허브에도 올려줘" 라고 하면 `reels-inbox/<이름>` 을 커밋·푸시해 Actions 를 돌린다 (공개 저장소 경고 먼저).
+
+## 0-0b. 클라우드 세션 대화창에 사진·영상을 올리고 "릴스 만들어줘" 라고 할 때
 1. 첨부 파일은 `/mnt/user-data/uploads/` 에 저장된다. `ls -la` 로 확인한다. 이미지가 채팅에 그림으로만 보이고 파일이 없으면, 파일로 다시 첨부해 달라고 한다.
 2. Python 은 `/opt/reels-venv/bin/python` 을 쓴다 (환경 설정 스크립트가 설치). 없으면 `python3 -m venv /opt/reels-venv && /opt/reels-venv/bin/pip install -q -r review-reels/requirements.txt`.
 3. 사진을 Read 로 직접 본다. 상품명·가격·장단점·별점처럼 사진으로 알 수 없는 정보가 메시지에 없으면 **한 번에 짧게** 묻는다. 가격·수치는 추측하지 않는다.
