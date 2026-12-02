@@ -15,10 +15,16 @@
 AI 클립(cut.ai.output)이 아직 없으면 원본 사진에 줌/패닝을 넣어 대신 채운다.
 """
 import json
+import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
+
+# 윈도우 콘솔·파이프 기본 인코딩(cp949)은 ⚠ 같은 기호를 못 찍으므로 UTF-8로 맞춘다.
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
 
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 MOTIONS = {"zoom_in", "zoom_out", "pan_left", "pan_right", "pan_up", "pan_down", "none"}
@@ -31,7 +37,7 @@ def die(msg):
 
 
 def run(cmd, cwd=None):
-    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True)
+    r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, encoding="utf-8", errors="replace")
     if r.returncode != 0:
         print(r.stderr[-3000:], file=sys.stderr)
         die("ffmpeg 실행 실패: " + " ".join(str(c) for c in cmd[:6]) + " ...")
@@ -41,7 +47,7 @@ def run(cmd, cwd=None):
 def probe(path):
     r = subprocess.run(
         ["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     if r.returncode != 0:
         return None
@@ -241,23 +247,52 @@ def render_cut(proj, cut, idx, src, kind, W, H, FPS, seg_dir, orig_vol):
 
 # ---------------------------------------------------------------- 자막
 
+FONT_EXT = (".ttf", ".otf", ".ttc")
+
+
+def font_family(path):
+    """글꼴 파일의 family 이름. fc-scan(리눅스·맥) → Pillow(윈도우는 fontconfig가 없다)."""
+    if shutil.which("fc-scan"):
+        fam = subprocess.run(["fc-scan", "--format", "%{family[0]}", str(path)], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace").stdout.strip()
+        if fam:
+            return fam
+    try:
+        from PIL import ImageFont
+        return ImageFont.truetype(str(path), 10).getname()[0] or None
+    except Exception:
+        return None
+
+
 def find_font(plan):
-    """자막 글꼴: plan.font → review-reels/fonts/ → 시스템 한글 글꼴."""
-    cand = []
+    """자막 글꼴: plan.font → review-reels/fonts/ → 시스템 한글 글꼴.
+
+    (family 이름, ffmpeg에 넘길 글꼴 파일 목록)을 돌려준다. 목록이 비면 fontconfig가 찾게 둔다.
+    """
     if plan.get("font"):
-        cand.append(Path(plan["font"]))
+        p = Path(plan["font"])
+        fam = font_family(p) if p.exists() else None
+        if fam:
+            return fam, [p]
     fonts_dir = REPO_ROOT / "review-reels" / "fonts"
     if fonts_dir.is_dir():
-        cand += sorted(p for p in fonts_dir.iterdir() if p.suffix.lower() in (".ttf", ".otf"))
-    for p in cand:
-        if p.exists():
-            fam = subprocess.run(["fc-scan", "--format", "%{family[0]}", str(p)],
-                                 capture_output=True, text=True).stdout.strip()
+        files = sorted(p for p in fonts_dir.iterdir() if p.suffix.lower() in FONT_EXT)
+        for p in files:
+            fam = font_family(p)
             if fam:
-                return fam, p.parent
-    fam = subprocess.run(["fc-match", "-f", "%{family[0]}", ":lang=ko"],
-                         capture_output=True, text=True).stdout.strip()
-    return fam or "Sans", None
+                return fam, files
+    if shutil.which("fc-match"):
+        fam = subprocess.run(["fc-match", "-f", "%{family[0]}", ":lang=ko"], capture_output=True,
+                             text=True, encoding="utf-8", errors="replace").stdout.strip()
+        if fam:
+            return fam, []
+    # 윈도우: 맑은 고딕 파일을 직접 넘긴다.
+    win_fonts = Path(os.environ.get("WINDIR", r"C:\Windows")) / "Fonts"
+    malgun = win_fonts / "malgun.ttf"
+    if malgun.exists():
+        files = [p for p in (malgun, win_fonts / "malgunbd.ttf") if p.exists()]
+        return font_family(malgun) or "Malgun Gothic", files
+    return "Sans", []
 
 
 def ass_text(s):
@@ -265,7 +300,17 @@ def ass_text(s):
 
 
 def write_subs(plan, timeline, work, out_dir, W, H):
-    font, fontdir = find_font(plan)
+    font, font_files = find_font(plan)
+    # 글꼴을 work/fonts/ 에 복사해 상대 경로로 넘긴다.
+    # (윈도우 절대 경로 C:\... 의 콜론·역슬래시는 ffmpeg 필터 문법을 깨뜨린다.)
+    fontdir = None
+    if font_files:
+        local = work / "fonts"
+        shutil.rmtree(local, ignore_errors=True)
+        local.mkdir(parents=True)
+        for p in font_files:
+            shutil.copy2(p, local / p.name)
+        fontdir = "fonts"
     srt, ev = [], []
     n = 0
     for t0, t1, cut in timeline:

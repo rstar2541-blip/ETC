@@ -29,6 +29,21 @@ python3 review-reels/scripts/render.py review-reels/projects/<이름>/plan.json 
 ```
 필요한 것: `ffmpeg`, Python `Pillow`, (아이폰 HEIC 사진) `pip install pillow-heif`
 
+### 윈도우에서 준비하기
+```powershell
+winget install Git.Git
+winget install Python.Python.3.12
+winget install Gyan.FFmpeg
+```
+설치 후 **터미널(또는 Claude 앱)을 새로 열어야** PATH가 반영됩니다. 그다음:
+```powershell
+python -m pip install pillow pillow-heif
+python --version; ffmpeg -version
+```
+- 윈도우에서는 `python3` 대신 `python`(또는 `py`)으로 실행합니다. `python3`는 Microsoft Store 안내만 띄울 수 있습니다.
+- `python`이 안 잡히면 `py -3.12 -m pip install pillow pillow-heif`처럼 `py`로 실행하거나, Python 설치 프로그램에서 "Add python.exe to PATH"를 켜고 다시 설치합니다.
+- 자막 글꼴은 `fonts/`가 비어 있으면 맑은 고딕(`C:\Windows\Fonts\malgun.ttf`)을 씁니다.
+
 ## plan.json 컷 항목
 | 키 | 뜻 |
 |---|---|

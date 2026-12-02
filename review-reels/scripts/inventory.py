@@ -18,6 +18,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# 윈도우 콘솔·파이프 기본 인코딩(cp949)은 ⚠ 같은 기호를 못 찍으므로 UTF-8로 맞춘다.
+for _s in (sys.stdout, sys.stderr):
+    if hasattr(_s, "reconfigure"):
+        _s.reconfigure(encoding="utf-8", errors="replace")
+
 PHOTO_EXT = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif"}
 VIDEO_EXT = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp"}
 
@@ -55,7 +60,7 @@ def fmt_dur(sec):
 def probe_video(path):
     out = subprocess.run(
         ["ffprobe", "-v", "error", "-print_format", "json", "-show_streams", "-show_format", str(path)],
-        capture_output=True, text=True,
+        capture_output=True, text=True, encoding="utf-8", errors="replace",
     )
     if out.returncode != 0:
         return None

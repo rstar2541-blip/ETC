@@ -58,6 +58,7 @@ description: 리뷰 릴스 자동 제작 디렉터. 사용자가 올린 사진·
 ```bash
 python3 review-reels/scripts/inventory.py review-reels/projects/<프로젝트명>
 ```
+- 윈도우에서는 `python3` 대신 `python`(없으면 `py`)을 쓴다. ffmpeg·Pillow가 없다는 오류가 나면 `review-reels/README.md`의 "윈도우에서 준비하기"를 안내한다.
 - 출력 표를 사용자에게 보여 준다. `work/thumbs/`의 썸네일·콘택트시트를 **Read로 직접 보고** 각 파일이 무엇인지(예: "메뉴판", "외관", "고기 단면 클로즈업") 한 줄씩 적는다.
 - **개인정보 확인**: 다른 사람 얼굴, 차량 번호판, 영수증·카드, 주소·택배 송장, 화면 속 메시지, 직원 명찰이 보이면 파일과 위치를 알려 주고 가릴지 묻는다.
   - 가리기로 하면 해당 컷에 `blur_boxes: [[x, y, w, h]]` (원본 대비 0~1 비율)를 넣는다. 고정된 위치만 가린다.
