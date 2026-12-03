@@ -145,6 +145,11 @@ def _esc(s: str) -> str:
 
 
 def wrap_title(title: str, limit: int = 14) -> str:
+    # 대본에서 줄을 직접 나눴으면(제목 안의 줄바꿈 또는 " / ") 그대로 따른다 - 브랜드명이 갈라지지 않게
+    for sep in ("\n", " / "):
+        if sep in (title or ""):
+            parts = [clean_text(p) for p in title.split(sep) if clean_text(p)]
+            return "\\N".join(_esc(p) for p in parts[:2])
     title = clean_text(title)
     if len(title) <= limit or " " not in title:
         return _esc(title)
