@@ -113,9 +113,10 @@ which ffmpeg
 - 결과 URL 을 `curl -L -o` 로 받아 원본 대신 쓴다. 다운로드가 네트워크에 막히면 원본으로 진행하고 그 사실을 알린다.
 
 ### B-2. 얼굴 가리기 (아이·지인 얼굴, 개인정보)
-- `python -m reels.privacy 입력.mp4 출력.mp4 --every-frame-fill --scale 1.35` 를 실행한다. 모든 프레임에서 얼굴을 찾아 모자이크하고, 못 찾은 프레임은 가까운 위치로 채운다. `--mode blur` 로 블러를 쓸 수도 있다.
+- `python -m reels.privacy 입력.mp4 출력.mp4 --every-frame-fill --scale 1.35 [--strength 1~10]` 를 실행한다. 모든 프레임에서 얼굴을 찾아 모자이크하고, 못 찾은 프레임은 가까운 위치로 채운다. `--mode blur` 로 블러를 쓸 수도 있다.
+- 강도(`--strength`, 기본 7): 사용자가 "모자이크 강도 3" 처럼 1~10 숫자로 말하면 그대로 넣는다. 1~3 = 촘촘함(이목구비 위치가 희미하게 보임), 4~6 = 방송 모자이크 정도, 7 = 알아볼 수 없음, 8~10 = 큰 덩어리. 강도를 묻는 질문에는 이 척도로 답한다.
 - 먼저 모든 클립에서 검출을 돌려 얼굴이 실제로 나오는 클립만 고른다. 글씨·손가락·바코드 오검출은 눈으로 확인해 걸러 낸다. 브랜드 인쇄물 속 모델 사진은 대상이 아니다.
-- 처리 후 **초당 4~6장으로 프레임을 펼쳐 눈으로 확인**한다. 이목구비가 보이면 모자이크를 더 거칠게 한다.
+- 처리 후 **초당 4~6장으로 프레임을 펼쳐 눈으로 확인**한다. 사용자가 고른 강도보다 또렷하게 보이거나 가림이 빠진 프레임이 있으면 고친다. 사용자가 낮은 강도(1~3)를 고르면 이목구비 윤곽이 희미하게 보일 수 있다고 한 줄로 알린다.
 - 아이 목소리나 이름이 섞일 수 있으니, 원본 소리는 기본으로 끈다.
 - 디즈니 등 **저작권 캐릭터로 얼굴을 바꾸는 요청은 하지 않는다** (특히 광고 영상). 모자이크·블러나 저작권 없는 이모티콘 스티커를 제안한다.
 
@@ -160,10 +161,11 @@ which ffmpeg
 
 ### F. 렌더와 검수
 ```bash
-python make_reel.py <미디어...> --info-json info.json --from-json OUT/script.json [--voice-dir VOICES] [--bgm bgm.mp3] -o OUT
+python make_reel.py <미디어...> --info-json info.json --from-json OUT/script.json [--voice-dir VOICES] [--bgm bgm.mp3] [--fit 30] -o OUT
 ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -frames:v 1 OUT/contact.jpg
 ```
 - `contact.jpg` 를 Read 로 보고 자막 잘림, 오타, 강조 문구가 너무 긴지 확인한다. 문제가 있으면 script.json 을 고쳐 다시 렌더한다.
+- **길이 맞추기 (`--fit 초`)**: "30초로 줄여줘", "배속해서 ○초로" 같은 요청에 쓴다. 문장 사이 쉼을 줄이고, 그래도 길면 목소리를 빠르게(최대 1.35배) 하고, 영상은 같은 장면을 그만큼 배속해 내용을 잘라내지 않는다. 로그의 `○초에 맞춤: … 목소리 ×배 · 영상 ×배속` 을 사용자에게 알린다. 목소리가 1.25배를 넘으면 빠르게 들릴 수 있으니 대사를 줄이는 방법도 함께 제안한다. 대사를 새로 만들 필요가 없어 Higgsfield 음성도 다시 생성하지 않는다.
 - (선택) 바이럴 예측은 크레딧이 드므로 동의를 받는다:
   1. Higgsfield `media_upload(filename="reel.mp4")` → 받은 `upload_url` 로 `curl -X PUT --upload-file OUT/reel.mp4`.
   2. `media_confirm(type="video")` → `virality_predictor(action="create", params={"model": "virality_predictor", "medias": [{"role": "video", "id": <media_id>}]})`.

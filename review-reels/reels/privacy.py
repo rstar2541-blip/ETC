@@ -1,6 +1,9 @@
 """영상 속 얼굴 가리기 (모자이크 / 블러) — 아이 얼굴 등 개인정보 보호용.
 
-  python -m reels.privacy 입력.mp4 출력.mp4 [--mode mosaic|blur] [--scale 1.8] [--every-frame-fill]
+  python -m reels.privacy 입력.mp4 출력.mp4 [--mode mosaic|blur] [--strength 1~10] [--scale 1.8] [--every-frame-fill]
+
+강도(--strength): 1 = 촘촘한 모자이크(윤곽이 어느 정도 보임) … 10 = 큰 덩어리 몇 개. 기본 7.
+모자이크는 가리는 범위를 STRENGTH_DIVS 칸으로 나눈다 (얼굴만 보면 그 1/scale 정도).
 
 1) 모든 프레임에서 얼굴을 찾는다 (OpenCV YuNet).
 2) 못 찾은 프레임은 가까운 프레임의 위치로 채운다 (--every-frame-fill 이면 영상 전체, 아니면 최대 1.5초 간격까지).
@@ -17,6 +20,9 @@ import sys
 from pathlib import Path
 
 import numpy as np
+
+# 강도 1~10 → 가리는 범위를 가로로 몇 칸으로 나눌지
+STRENGTH_DIVS = {1: 26, 2: 22, 3: 18, 4: 15, 5: 12, 6: 10, 7: 7, 8: 5, 9: 4, 10: 3}
 
 
 def _detect_all(path: Path, min_score: float = 0.6) -> tuple[list[list[tuple[int, int, int, int]]], float, int, int]:
@@ -79,8 +85,11 @@ def _regions(boxes, i, window, scale, w, h):
 
 
 def hide_faces(src: Path, dst: Path, mode: str = "mosaic", scale: float = 1.8, fill_all: bool = False,
-               window: int = 3, log=print) -> dict:
+               window: int = 3, log=print, strength: int = 7) -> dict:
     import cv2
+
+    strength = max(1, min(10, int(strength)))
+    divs = STRENGTH_DIVS[strength]
 
     boxes, fps, w, h = _detect_all(src)
     found = sum(1 for b in boxes if b)
@@ -101,10 +110,10 @@ def hide_faces(src: Path, dst: Path, mode: str = "mosaic", scale: float = 1.8, f
         for (x0, y0, x1, y1) in _regions(boxes, i, window, scale, w, h):
             roi = fr[y0:y1, x0:x1]
             if mode == "blur":
-                k = max(31, ((x1 - x0) // 3) | 1)
+                k = max(15, int((x1 - x0) * (0.10 + 0.035 * strength)) | 1)
                 fr[y0:y1, x0:x1] = cv2.GaussianBlur(roi, (k, k), 0)
             else:
-                block = max(16, (x1 - x0) // 7)
+                block = max(6, (x1 - x0) // divs)
                 small = cv2.resize(roi, (max(1, (x1 - x0) // block), max(1, (y1 - y0) // block)),
                                    interpolation=cv2.INTER_AREA)
                 fr[y0:y1, x0:x1] = cv2.resize(small, (x1 - x0, y1 - y0), interpolation=cv2.INTER_NEAREST)
@@ -122,11 +131,13 @@ def main(argv=None) -> int:
     ap.add_argument("src")
     ap.add_argument("dst")
     ap.add_argument("--mode", default="mosaic", choices=["mosaic", "blur"])
+    ap.add_argument("--strength", type=int, default=7, choices=range(1, 11), metavar="1~10",
+                    help="가림 강도: 1 촘촘함(윤곽 일부 보임) … 10 아주 굵음. 기본 7")
     ap.add_argument("--scale", type=float, default=1.8, help="얼굴 크기 대비 가리는 범위 배수")
     ap.add_argument("--every-frame-fill", action="store_true",
                     help="영상 전체에 얼굴이 계속 나올 때: 못 찾은 프레임도 가장 가까운 위치로 모두 가림")
     a = ap.parse_args(argv)
-    res = hide_faces(Path(a.src), Path(a.dst), a.mode, a.scale, a.every_frame_fill)
+    res = hide_faces(Path(a.src), Path(a.dst), a.mode, a.scale, a.every_frame_fill, strength=a.strength)
     print(res)
     return 0
 

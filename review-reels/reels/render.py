@@ -91,7 +91,7 @@ def _pan_expr(points: list[tuple[float, float]], sw: int) -> str:
     return expr
 
 
-def _video_filter(m: Media, mode: str, src_len: float, frames: int, track) -> str:
+def _video_filter(m: Media, mode: str, src_len: float, frames: int, track, speed: float = 1.0) -> str:
     if mode == "fill":
         if m.aspect > W / H:
             sh, sw = H, _even(m.width * H / m.height)
@@ -104,18 +104,20 @@ def _video_filter(m: Media, mode: str, src_len: float, frames: int, track) -> st
         f = (f"[0:v]split=2[a][b];{_blur_bg('a', 'bg', W, H)};"
              f"[b]scale={W - 60}:1300:force_original_aspect_ratio=decrease[fg];"
              f"[bg][fg]overlay=(W-w)/2:(H-h)/2-60,setsar=1")
+    if abs(speed - 1.0) > 1e-3:  # 배속 (crop 의 t 는 원본 시간 기준이라 crop 뒤에 둔다)
+        f += f",setpts=(PTS-STARTPTS)/{speed:.4f}"
     f += f",fps={FPS}"
-    pad = frames / FPS - src_len
+    pad = frames / FPS - src_len / speed
     if pad > 0.01:
         f += f",tpad=stop_mode=clone:stop_duration={pad + 0.2:.3f}"
     return f + ",format=yuv420p[v]"
 
 
 def render_shot(m: Media, out: Path, frames: int, mode: str, variant: int = 0,
-                start: float = 0.0, src_len: float = 0.0, track=None) -> None:
+                start: float = 0.0, src_len: float = 0.0, track=None, speed: float = 1.0) -> None:
     if m.kind == "video":
         inputs = ["-ss", f"{start:.3f}", "-t", f"{src_len + 0.25:.3f}", "-i", str(m.path)]
-        filt = _video_filter(m, mode, src_len, frames, track or [(0.0, m.center[0])])
+        filt = _video_filter(m, mode, src_len, frames, track or [(0.0, m.center[0])], speed)
     else:
         inputs = ["-i", str(m.path)]
         filt = _image_filter(m, mode, frames, variant)

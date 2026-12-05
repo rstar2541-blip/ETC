@@ -15,7 +15,23 @@ from .media import Media, choose_segment, prepare_media, track_points
 from .render import XFADE_FRAMES, AudioClip, compose, effective_mode, render_shot
 from .script import Script, generate_script, parse_manual
 from .subtitles import SceneSubs, clean_text, token_times, write_ass, write_srt
-from .tts import synthesize_all
+from .tts import Speech, synthesize_all
+
+
+def _timeline(durs: list[float], xf: int, pause: float = 0.30, end: float = 0.7):
+    """장면별 프레임 수·시작 시각·음성 시작 시각·전체 길이. pause = 대사 뒤 쉼, end = 마지막 장면 여운."""
+    n, xf_s = len(durs), xf / FPS
+    frames, starts, voice_at, t_frames = [], [], [], 0
+    for i, d in enumerate(durs):
+        lead = 0.15 if i == 0 else xf_s * 0.7 + 0.05
+        tail = pause + (xf_s if i < n - 1 else end)
+        f = int(math.ceil(max(1.4, lead + d + tail) * FPS))
+        start = (t_frames - xf * i) / FPS
+        frames.append(f)
+        starts.append(start)
+        voice_at.append(start + lead)
+        t_frames += f
+    return frames, starts, voice_at, (sum(frames) - xf * (n - 1)) / FPS
 
 
 class Project:
@@ -64,6 +80,40 @@ class Project:
                                                       encoding="utf-8")
 
     # ------------------------------------------------------------ 3. 렌더
+    def _fit(self, speeches: list[Speech], xf: int, target: float):
+        """목표 길이에 맞추기: 먼저 문장 사이 쉼을 줄이고, 그래도 길면 목소리를 빠르게(최대 1.35배)."""
+        durs = [sp.duration for sp in speeches]
+        end = 0.45
+        tight = _timeline(durs, xf, 0.10, end)[3]
+        tempo, pause = 1.0, 0.10
+        if tight <= target:  # 쉼만 줄여도 충분하면 목소리는 그대로, 쉼은 남는 만큼만 줄인다
+            lo, hi = 0.10, 0.30
+            for _ in range(20):
+                mid = (lo + hi) / 2
+                lo, hi = (mid, hi) if _timeline(durs, xf, mid, end)[3] <= target else (lo, mid)
+            pause = lo
+        else:
+            lo, hi = 1.0, 1.35
+            if _timeline([d / hi for d in durs], xf, pause, end)[3] > target:
+                tempo = hi
+            else:
+                for _ in range(24):
+                    mid = (lo + hi) / 2
+                    lo, hi = (lo, mid) if _timeline([d / mid for d in durs], xf, pause, end)[3] <= target else (mid, hi)
+                tempo = hi
+        if tempo == 1.0:
+            return speeches, pause, end, tempo
+        out = []
+        for sp in speeches:
+            if not sp.path:
+                out.append(Speech(sp.text, None, sp.duration / tempo, [], sp.engine))
+                continue
+            p = sp.path.with_name(f"{sp.path.stem}_x{tempo:.3f}.wav")
+            ff.run(["-i", str(sp.path), "-filter:a", f"atempo={tempo:.4f}", "-ac", "2", str(p)])
+            words = [(a / tempo, b / tempo, w) for a, b, w in sp.words]
+            out.append(Speech(sp.text, p, ff.duration_of(p), words, sp.engine))
+        return out, pause, end, tempo
+
     def render(self, script: Script, out_name: str = "reel.mp4") -> dict:
         if not self.media:
             self.analyze()
@@ -81,20 +131,19 @@ class Project:
 
         # 타임라인 (프레임 단위로 계산해서 오차 없음)
         xf = XFADE_FRAMES if (opt.transition != "none" and n > 1) else 0
-        xf_s = xf / FPS
-        frames, starts, voice_at = [], [], []
-        t_frames = 0
-        for i, sp in enumerate(speeches):
-            lead = 0.15 if i == 0 else xf_s * 0.7 + 0.05
-            tail = 0.30 + (xf_s if i < n - 1 else 0.7)
-            d = max(1.4, lead + sp.duration + tail)
-            f = int(math.ceil(d * FPS))
-            start = (t_frames - xf * i) / FPS
-            frames.append(f)
-            starts.append(start)
-            voice_at.append(start + lead)
-            t_frames += f
-        total = (sum(frames) - xf * (n - 1)) / FPS
+        frames, starts, voice_at, total = _timeline([sp.duration for sp in speeches], xf)
+        speed = 1.0  # 영상 배속
+        if opt.fit_seconds and total > opt.fit_seconds + 0.05:
+            natural = total
+            speeches, pause, end, tempo = self._fit(speeches, xf, opt.fit_seconds)
+            frames, starts, voice_at, total = _timeline([sp.duration for sp in speeches], xf, pause, end)
+            speed = min(1.6, natural / total)
+            self.log(f"{opt.fit_seconds:g}초에 맞춤: {natural:.1f}초 → {total:.1f}초 "
+                     f"(목소리 {tempo:.2f}배 · 문장 사이 쉼 {pause + 0.28:.2f}초 · 영상 {speed:.2f}배속)")
+            if total > opt.fit_seconds + 0.1:
+                self.log(f"⚠ 목소리를 최대한 빠르게 해도 {total:.1f}초입니다. 대사를 줄여야 {opt.fit_seconds:g}초가 됩니다.")
+            if opt.original_audio > 0 and speed != 1.0:
+                self.log("⚠ 배속을 바꾸면 원본 영상 소리는 넣지 않습니다.")
         self.log(f"예상 영상 길이: {total:.1f}초")
         if total > 90:
             self.log("⚠ 90초가 넘습니다. 릴스는 짧을수록 끝까지 보는 비율이 높아요.")
@@ -119,11 +168,11 @@ class Project:
                 at = starts[i] + cursor / FPS
                 length = fr / FPS
                 if m.kind == "video":
-                    s0, src_len = choose_segment(m, length, used.setdefault(mi, []))
+                    s0, src_len = choose_segment(m, length * speed, used.setdefault(mi, []))
                     used[mi].append((s0, s0 + src_len))
                     track = track_points(m, s0, src_len) if mode == "fill" and m.aspect > 9 / 16 else None
-                    render_shot(m, out, fr, mode, start=s0, src_len=src_len, track=track)
-                    if opt.original_audio > 0 and m.has_audio:
+                    render_shot(m, out, fr, mode, start=s0, src_len=src_len, track=track, speed=speed)
+                    if opt.original_audio > 0 and m.has_audio and speed == 1.0:
                         originals.append(AudioClip(m.path, at, opt.original_audio, s0, min(src_len, length)))
                 else:
                     render_shot(m, out, fr, mode, variant=variant)

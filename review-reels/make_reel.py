@@ -68,6 +68,8 @@ def main() -> int:
     v.add_argument("--original-audio", type=float, default=0.0, help="원본 영상 소리 볼륨 0~1")
     v.add_argument("--bgm", help="배경음악 파일")
     v.add_argument("--bgm-volume", type=float, default=0.18)
+    v.add_argument("--fit", type=float, default=0.0, metavar="초",
+                   help="영상을 이 길이에 맞춤: 문장 사이 쉼을 줄이고, 목소리를 조금 빠르게(최대 1.35배), 영상은 그만큼 배속")
     args = ap.parse_args()
 
     files = collect(args.media)
@@ -87,7 +89,7 @@ def main() -> int:
         "voice": args.voice, "rate": args.rate, "tts": args.tts, "frame_mode": args.frame,
         "transition": args.transition, "subtitle_style": args.subs, "show_title": not args.no_title,
         "original_audio": args.original_audio, "bgm": args.bgm, "bgm_volume": args.bgm_volume,
-        "script_mode": args.script_mode, "voice_dir": args.voice_dir,
+        "script_mode": args.script_mode, "voice_dir": args.voice_dir, "fit_seconds": args.fit,
     })
 
     def progress(frac, msg=""):

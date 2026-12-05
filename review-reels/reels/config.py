@@ -91,6 +91,7 @@ class Options:
     voice_dir: str | None = None   # 장면별 외부 음성 파일 폴더 (01.mp3, 02.wav …)
     script_mode: str = "auto"      # auto | claude | template
     model: str = DEFAULT_MODEL
+    fit_seconds: float = 0.0       # >0 이면 이 길이(초)에 맞춰 목소리·쉼·영상 배속을 조절
 
     @classmethod
     def from_dict(cls, d: dict) -> "Options":
@@ -104,6 +105,7 @@ class Options:
             ("rate", int, -30, 50),
             ("original_audio", float, 0.0, 1.0),
             ("bgm_volume", float, 0.0, 1.0),
+            ("fit_seconds", float, 0.0, 90.0),
         ):
             if d.get(key) not in (None, ""):
                 try:
