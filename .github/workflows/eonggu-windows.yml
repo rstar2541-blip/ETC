@@ -1,0 +1,57 @@
+name: Eonggu Windows
+
+on:
+  push:
+    paths:
+      - 'eonggu/**'
+      - '.github/workflows/eonggu-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: eonggu
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: eonggu/package-lock.json
+
+      - name: Install
+        run: npm ci
+
+      - name: Build installer and portable exe
+        run: npx electron-builder --win nsis portable --publish never "-c.extraMetadata.version=1.0.${{ github.run_number }}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: eonggu-windows
+          path: |
+            eonggu/dist/eonggu-setup-*.exe
+            eonggu/dist/eonggu-portable-*.exe
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: eonggu-v1.0.${{ github.run_number }}
+          name: 엉구 v1.0.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          files: |
+            eonggu/dist/eonggu-setup-*.exe
+            eonggu/dist/eonggu-portable-*.exe
+          body: |
+            화면 아래를 걸어 다니는 데스크톱 펫 엉구 (Windows).
+
+            - `eonggu-setup-1.0.${{ github.run_number }}.exe`: 설치 버전. 실행하면 바로 설치되고 엉구가 나타나요.
+            - `eonggu-portable-1.0.${{ github.run_number }}.exe`: 설치 없이 실행하는 버전.
+
+            처음 실행할 때 "Windows의 PC 보호" 창이 뜨면 **추가 정보 → 실행**을 눌러 주세요 (코드 서명이 없는 개인 앱이라서 떠요).
+            엉구는 작업표시줄 오른쪽 트레이(^ 아이콘 안)에 있어요. 거기서 숨기기와 종료를 할 수 있어요.

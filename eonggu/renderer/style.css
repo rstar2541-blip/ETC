@@ -1,0 +1,99 @@
+html,
+body {
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+body.hover {
+  cursor: pointer;
+}
+
+#pet {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+}
+
+#bubble-wrap {
+  position: absolute;
+  left: 0;
+  top: 0;
+  will-change: transform;
+  pointer-events: none;
+}
+
+#bubble-wrap[hidden] {
+  display: none;
+}
+
+#bubble {
+  position: relative;
+  width: max-content;
+  max-width: 236px;
+  padding: 9px 14px 10px;
+  background: #fffcf6;
+  color: #3b2416;
+  border: 2px solid #f28a3a;
+  border-radius: 16px;
+  box-shadow: 0 4px 12px rgba(80, 40, 10, 0.18);
+}
+
+#bubble-text {
+  margin: 0;
+  font: 600 14px/1.45 "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", sans-serif;
+  letter-spacing: -0.2px;
+  white-space: pre-line;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+#bubble-tail {
+  position: absolute;
+  bottom: -7px;
+  width: 11px;
+  height: 11px;
+  margin-left: -7px;
+  background: #fffcf6;
+  border-right: 2px solid #f28a3a;
+  border-bottom: 2px solid #f28a3a;
+  transform: rotate(45deg);
+}
+
+#bubble.pop {
+  animation: bubble-pop 0.32s cubic-bezier(0.2, 1.4, 0.4, 1) both;
+}
+
+#bubble.out {
+  animation: bubble-out 0.18s ease-in both;
+}
+
+@keyframes bubble-pop {
+  from {
+    transform: scale(0.4);
+    opacity: 0;
+  }
+  to {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes bubble-out {
+  to {
+    transform: scale(0.85);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #bubble.pop,
+  #bubble.out {
+    animation-duration: 0.01s;
+  }
+}

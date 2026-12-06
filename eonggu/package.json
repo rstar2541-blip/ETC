@@ -1,0 +1,47 @@
+{
+  "name": "eonggu",
+  "productName": "엉구",
+  "version": "1.0.0",
+  "description": "화면 아래를 걸어 다니는 작은 주황색 데스크톱 펫",
+  "author": "Eonggu",
+  "private": true,
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win nsis portable --publish never"
+  },
+  "devDependencies": {
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.eonggu.pet",
+    "productName": "엉구",
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**",
+      "assets/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "assets/icon.png",
+      "executableName": "eonggu",
+      "target": [
+        "nsis",
+        "portable"
+      ]
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "shortcutName": "엉구",
+      "artifactName": "eonggu-setup-${version}.${ext}"
+    },
+    "portable": {
+      "artifactName": "eonggu-portable-${version}.${ext}"
+    }
+  }
+}
