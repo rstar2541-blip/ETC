@@ -18,6 +18,9 @@ from .subtitles import SceneSubs, clean_text, token_times, write_ass, write_srt
 from .tts import Speech, synthesize_all
 
 
+SLOWEST = 0.6  # 짧은 영상 컷을 늘일 때 가장 느린 배속
+
+
 def _timeline(durs: list[float], xf: int, pause: float = 0.30, end: float = 0.7):
     """장면별 프레임 수·시작 시각·음성 시작 시각·전체 길이. pause = 대사 뒤 쉼, end = 마지막 장면 여운."""
     n, xf_s = len(durs), xf / FPS
@@ -171,8 +174,12 @@ class Project:
                     s0, src_len = choose_segment(m, length * speed, used.setdefault(mi, []))
                     used[mi].append((s0, s0 + src_len))
                     track = track_points(m, s0, src_len) if mode == "fill" and m.aspect > 9 / 16 else None
-                    render_shot(m, out, fr, mode, start=s0, src_len=src_len, track=track, speed=speed)
-                    if opt.original_audio > 0 and m.has_audio and speed == 1.0:
+                    # 원본이 컷 길이보다 짧으면 마지막 프레임에서 멈추는 대신 천천히 재생 (최대 0.6배속)
+                    shot_speed = speed
+                    if src_len < length * speed - 0.05:
+                        shot_speed = max(SLOWEST, src_len / length)
+                    render_shot(m, out, fr, mode, start=s0, src_len=src_len, track=track, speed=shot_speed)
+                    if opt.original_audio > 0 and m.has_audio and shot_speed == 1.0:
                         originals.append(AudioClip(m.path, at, opt.original_audio, s0, min(src_len, length)))
                 else:
                     render_shot(m, out, fr, mode, variant=variant)

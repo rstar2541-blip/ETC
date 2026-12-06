@@ -165,6 +165,8 @@ python make_reel.py <미디어...> --info-json info.json --from-json OUT/script.
 ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -frames:v 1 OUT/contact.jpg
 ```
 - `contact.jpg` 를 Read 로 보고 자막 잘림, 오타, 강조 문구가 너무 긴지 확인한다. 문제가 있으면 script.json 을 고쳐 다시 렌더한다.
+- 멈춘 화면 검사: `ffmpeg -i OUT/reel.mp4 -vf freezedetect=n=0.003:d=0.5 -an -f null -` 에 `freeze_start` 가 나오면 그 컷의 원본이 모자란 것이다. 엔진은 짧은 컷을 0.6배속까지 늘려 쓰므로, 그래도 멈추면 장면 클립을 더 길게 잘라 다시 렌더한다 (클립에 미리 슬로모션을 걸어 두면 엔진 감속과 겹쳐 너무 느려진다).
+- Higgsfield 에 대사를 보낼 때는 돌아온 `params.prompt` 를 대본과 글자 단위로 비교한다. 다르면 그 작업은 버리고 바로 다시 보낸다.
 - **길이 맞추기 (`--fit 초`)**: "30초로 줄여줘", "배속해서 ○초로" 같은 요청에 쓴다. 문장 사이 쉼을 줄이고, 그래도 길면 목소리를 빠르게(최대 1.35배) 하고, 영상은 같은 장면을 그만큼 배속해 내용을 잘라내지 않는다. 로그의 `○초에 맞춤: … 목소리 ×배 · 영상 ×배속` 을 사용자에게 알린다. 목소리가 1.25배를 넘으면 빠르게 들릴 수 있으니 대사를 줄이는 방법도 함께 제안한다. 대사를 새로 만들 필요가 없어 Higgsfield 음성도 다시 생성하지 않는다.
 - (선택) 바이럴 예측은 크레딧이 드므로 동의를 받는다:
   1. Higgsfield `media_upload(filename="reel.mp4")` → 받은 `upload_url` 로 `curl -X PUT --upload-file OUT/reel.mp4`.
