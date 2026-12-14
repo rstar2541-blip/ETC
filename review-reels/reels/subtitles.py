@@ -24,10 +24,14 @@ _EMOJI = re.compile(
 )
 
 
+# 줄바꿈 공백(NBSP 제외). 자막에서 끊기면 안 되는 말(예: 공식 제품명)은 단어 사이를 NBSP(\u00a0)로 붙인다.
+_WS = re.compile(r"[^\S\u00a0]+")
+
+
 def clean_text(s: str) -> str:
     """libass 는 컬러 이모지를 못 그리므로 화면 텍스트에서 제거."""
     s = _EMOJI.sub("", s or "")
-    return re.sub(r"\s+", " ", s).strip()
+    return _WS.sub(" ", s).strip()
 
 
 def _norm(s: str) -> str:
@@ -55,11 +59,11 @@ class Cue:
 
     @property
     def text(self) -> str:
-        return " ".join(t.text for t in self.tokens)
+        return " ".join(t.text for t in self.tokens).replace("\u00a0", " ")
 
 
 def token_times(text: str, words: list[tuple[float, float, str]], duration: float) -> list[Token]:
-    tokens = clean_text(text).split()
+    tokens = [t for t in _WS.split(clean_text(text)) if t]  # NBSP 로 붙인 말은 한 토큰(한 자막)으로
     if not tokens:
         return []
     spans, pos = [], 0
@@ -141,7 +145,7 @@ def _ts(t: float) -> str:
 
 
 def _esc(s: str) -> str:
-    return s.replace("\\", "＼").replace("{", "(").replace("}", ")")
+    return s.replace("\\", "＼").replace("{", "(").replace("}", ")").replace("\u00a0", " ")
 
 
 def wrap_title(title: str, limit: int = 14) -> str:

@@ -21,6 +21,7 @@ class Scene:
     narration: str
     emphasis: str = ""                       # 화면 강조 문구 (선택)
     media: list[int] = field(default_factory=list)  # 0부터 시작하는 미디어 번호
+    speak: str = ""                          # 음성으로 읽을 문장 (비우면 narration). 자막은 항상 narration
 
 
 @dataclass
@@ -43,7 +44,8 @@ class Script:
                 continue
             media = [int(x) for x in s.get("media", []) if str(x).lstrip("-").isdigit()]
             media = [m for m in media if 0 <= m < n_media]
-            scenes.append(Scene(narr, str(s.get("emphasis") or "").strip(), media))
+            scenes.append(Scene(narr, str(s.get("emphasis") or "").strip(), media,
+                                str(s.get("speak") or "").strip()))
         sc = cls(
             title=str(d.get("title") or "").strip(),
             scenes=scenes,

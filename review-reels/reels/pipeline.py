@@ -77,7 +77,7 @@ class Project:
         """script.json + narration.json(장면별 대사 - 외부 TTS 로 음성 파일 만들 때 사용)."""
         (self.work_dir / "script.json").write_text(json.dumps(sc.to_dict(), ensure_ascii=False, indent=2),
                                                    encoding="utf-8")
-        lines = [{"scene": i + 1, "file": f"{i + 1:02d}.mp3", "text": clean_text(s.narration)}
+        lines = [{"scene": i + 1, "file": f"{i + 1:02d}.mp3", "text": clean_text(s.speak or s.narration)}
                  for i, s in enumerate(x for x in sc.scenes if clean_text(x.narration))]
         (self.work_dir / "narration.json").write_text(json.dumps(lines, ensure_ascii=False, indent=2),
                                                       encoding="utf-8")
@@ -129,7 +129,7 @@ class Project:
 
         # AI 음성
         self.progress(0.18, f"AI 음성 만드는 중… ({n}개 장면)")
-        speeches = synthesize_all([clean_text(s.narration) for s in scenes], self.work_dir / "voice",
+        speeches = synthesize_all([clean_text(s.speak or s.narration) for s in scenes], self.work_dir / "voice",
                                   opt.voice, opt.rate, opt.tts, self.log, voice_dir=opt.voice_dir)
 
         # 타임라인 (프레임 단위로 계산해서 오차 없음)
@@ -194,7 +194,10 @@ class Project:
         self.progress(0.82, "자막 만드는 중…")
         subs = []
         for i, (sc, sp) in enumerate(zip(scenes, speeches)):
-            toks = token_times(sp.text, sp.words, sp.duration)
+            if sc.speak:  # 읽는 문장과 자막이 다르면 단어 타이밍 대신 글자 수 비례로 나눈다
+                toks = token_times(sc.narration, [], sp.duration)
+            else:
+                toks = token_times(sp.text, sp.words, sp.duration)
             subs.append(SceneSubs(starts[i], starts[i] + frames[i] / FPS, voice_at[i], toks, sc.emphasis))
         ass_name = fonts_rel = None
         needs_ass = opt.subtitle_style != "off" or opt.show_title or any(s.emphasis for s in scenes)
