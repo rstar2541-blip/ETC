@@ -27,6 +27,9 @@ argument-hint: "[폴더이름] [가격·별점·한줄 의견 등 자유롭게]"
    - 기본은 바로 만든다. 끝난 뒤 결과와 함께 대본을 보여 준다.
    - "대본 먼저", "확인하고" 라고 하면 대본을 보여 주고 승인 후 렌더한다.
 
+**내 스타일 기본값**: 저장소 루트 `CLAUDE.md` 의 "내 릴스 스타일" 을 먼저 읽고 그 값을 기본 옵션으로 쓴다 (목소리·색감·워터마크·엔딩 카드·화면비 등).
+사용자가 새 스타일을 정하거나 "앞으로 이렇게" 라고 하면 그 섹션에 한 줄로 기록한다 (시리즈마다 같은 템플릿 유지).
+
 **도구 위치**: 작업 폴더에 `review-reels/` 가 없으면(다른 폴더에서 이 스킬을 불렀을 때) `~/Documents/ETC`, `~/문서/ETC` 순서로 찾는다. 그래도 없으면 ETC 폴더 위치를 묻는다.
 
 핵심 엔진은 이 저장소의 `review-reels/`(로컬 Python + ffmpeg)다. MCP 는 **엔진이 못 하는 일**에만 붙인다:
@@ -154,8 +157,10 @@ which ffmpeg
      12개를 넘으면 나눠서 보낸다. 시간 초과가 나도 **바로 재전송하지 않는다** (job id 부터 확인).
   3. `jobs_wait` 를 부르고, 결과 URL 을 `curl -L -o VOICES/<장면번호 두 자리>.mp3` 로 받는다.
   4. `python make_reel.py ... --from-json OUT/script.json --voice-dir VOICES -o OUT` 로 렌더한다. 파일이 없는 장면은 edge-tts 로 채워지고, 앞뒤 무음은 자동으로 잘린다.
+     외부 음성은 자동으로 정리된다 (`--voice-clean auto`): 잡음이 있으면 잡음 제거 → 0.3초 넘는 쉼 줄이기 → 장면끼리 음량 -16 LUFS 로 맞추기. 로그의 `잡음 제거 · 긴 쉼 … 줄임 · 음량 …dB` 를 사용자에게 한 줄로 알린다.
+     외부 음성은 단어 타이밍이 없으므로 자막은 `--align auto` 로 맞춘다: faster-whisper 가 있으면 Whisper(대본을 힌트로 받아써서 고유명사도 맞춤), 없으면 말소리 구간 비례(글자 수 비례보다 약 3배 정확).
   - **내 목소리**: `create_voice` 위젯으로 녹음·업로드하게 하고, 만들어진 element id 를 `voice_type: "element"` 로 쓴다.
-  - **직접 녹음한 내레이션**: Adobe `media_enhance_speech` 로 잡음을 없앤 음성 트랙을 받아 `VOICES/01.mp3…` 로 둔다.
+  - **직접 녹음한 내레이션**: `VOICES/01.mp3…` 로 두면 엔진이 잡음 제거·쉼 줄이기·음량 맞추기를 한다. 잡음이 아주 심하면(공사장·바람) Adobe `media_enhance_speech` 로 먼저 다듬은 파일을 쓴다.
 - 웹 화면을 쓰는 사용자에게는 같은 파일을 2단계 "내 목소리 / 다른 AI 음성 파일" 칸에 올리라고 안내한다.
 
 ### E. 배경음악
@@ -169,6 +174,10 @@ python make_reel.py <미디어...> --info-json info.json --from-json OUT/script.
 ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -frames:v 1 OUT/contact.jpg
 ```
 - `contact.jpg` 를 Read 로 보고 자막 잘림, 오타, 강조 문구가 너무 긴지 확인한다. 문제가 있으면 script.json 을 고쳐 다시 렌더한다.
+- **초안 먼저 (선택)**: 사용자가 "확인하고" 를 원하거나 장면이 많으면 `--draft`(540p 프록시, 수 배 빠름)로 먼저 만들어 contact.jpg 를 확인하고, 괜찮으면 `--draft` 없이 본편을 렌더한다. 초안 파일은 올리지 않는다.
+- **표지**: 기본으로 0초 프레임(제목이 0초부터 보임)이 표지다. 첫 장면이 훅이어야 표지도 좋아진다. 다른 장면을 원하면 `--cover-at 초`.
+- **휴대폰 확인**: 결과를 보낼 때 "휴대폰에서 소리 켜고 한 번 보세요 — 자막 크기·음량·첫 2초 훅" 을 한 줄로 권한다. 자막과 목소리가 어긋난다고 하면 `--align whisper` 또는 `--jcut 0` 을 확인한다.
+- **추가 옵션** (사용자가 원하거나 CLAUDE.md 스타일에 있을 때): `--aspect both`(유튜브 16:9 함께, `caption_youtube.txt` 해시태그 2개), `--outro`(모션 그래픽 엔딩 카드 · `--outro remotion` 은 `review-reels/motion` 에서 `npm install` 한 뒤), `--look warm|natural|cool|vivid|film|mono` 또는 `--lut 파일.cube`(시리즈 색감 통일), `--watermark "@아이디"`(모든 화면), `--jcut 0.15`(다음 장면 목소리가 먼저).
 - 멈춘 화면 검사: `ffmpeg -i OUT/reel.mp4 -vf freezedetect=n=0.003:d=0.5 -an -f null -` 에 `freeze_start` 가 나오면 그 컷의 원본이 모자란 것이다. 엔진은 짧은 컷을 0.6배속까지 늘려 쓰므로, 그래도 멈추면 장면 클립을 더 길게 잘라 다시 렌더한다 (클립에 미리 슬로모션을 걸어 두면 엔진 감속과 겹쳐 너무 느려진다).
 - Higgsfield 에 대사를 보낼 때는 돌아온 `params.prompt` 를 대본과 글자 단위로 비교한다. 다르면 그 작업은 버리고 바로 다시 보낸다.
 - **길이 맞추기 (`--fit 초`)**: "30초로 줄여줘", "배속해서 ○초로" 같은 요청에 쓴다. 문장 사이 쉼을 줄이고, 그래도 길면 목소리를 빠르게(최대 1.35배) 하고, 영상은 같은 장면을 그만큼 배속해 내용을 잘라내지 않는다. 로그의 `○초에 맞춤: … 목소리 ×배 · 영상 ×배속` 을 사용자에게 알린다. 목소리가 1.25배를 넘으면 빠르게 들릴 수 있으니 대사를 줄이는 방법도 함께 제안한다. 대사를 새로 만들 필요가 없어 Higgsfield 음성도 다시 생성하지 않는다.
@@ -209,6 +218,18 @@ ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -fr
 - `getAnalyticsDataByMetrics(brandId, from, to, metrics)` 로 조회수·도달·저장·평균 시청 시간을 가져온다.
 - 관리표(시트/Notion)에 적고, 잘된 훅·길이 패턴을 다음 대본 제안에 반영한다.
 
+### J. 긴 영상 → 쇼츠 여러 개 ("이 영상으로 쇼츠 5개", "하이라이트 뽑아줘")
+1. `python make_shorts.py 원본.mp4 -o OUT --list-only [--min 15 --max 45]` → `OUT/candidates.json` (구간·점수·`first_line`·`text`).
+   받아쓰기는 faster-whisper 가 있을 때만 들어간다. 없으면 쉼 기준 구간만 나오고 자막도 없다는 점을 알린다.
+2. Claude 가 후보의 대사(`text`)를 읽고 **훅이 가장 강한 구간**(결론·반전·질문으로 시작하는 곳)을 고른다. 각 구간의 `title`(14자 이내 훅 문구)을 쓴다.
+   대사가 없으면 점수 순서대로 고르고, 원하면 `OUT/_analysis/media/*_key*.jpg` 를 보고 판단한다.
+3. `picks.json` = `[{"start": 12.3, "end": 41.0, "title": "…"}]` 를 만들고
+   `python make_shorts.py 원본.mp4 -o OUT --pick picks.json [--cut-silence 0.3] [--copy-cuts] [--aspect both] [--draft]` 로 만든다.
+   - 말하는 영상이면 `--cut-silence 0.3`(0.3초 넘는 무음 점프컷)을 권한다. 음악·현장음 위주 영상에는 쓰지 않는다.
+   - 화면에 이미 자막이 박힌 영상은 `--frame fit`(블러 배경 위 전체)을 쓴다. 세로로 자르면 박힌 자막이 잘린다.
+4. 결과마다 초당 1장 contact 를 만들어 얼굴이 화면 밖으로 나가지 않는지 확인하고, 가장 좋은 3편을 먼저 올리자고 제안한다.
+- 본인이 찍었거나 쓸 권리가 있는 영상에만 쓴다. 다른 사람 영상(유튜브 다운로드 등)은 만들지 않는다.
+
 ## 3. 반드시 지킬 것
 - **비용**: Higgsfield 생성(음성·음악·업스케일·바이럴 예측)과 Adobe 편집 전에 예상 비용·개수를 알리고 동의를 받는다. 잔액이 모자라면 무료 기본 엔진으로 진행한다.
 - **외부로 나가는 일**: Metricool 예약, Drive 공개 공유, 메일 발송, 시트·Notion 쓰기는 사용자가 요청했거나 확인한 경우에만 한다. 예약 기본값은 draft 다.
@@ -221,6 +242,7 @@ ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -fr
 - `speech.platform.bing.com` (edge-tts)
 - `raw.githubusercontent.com` (폰트)
 - `cdn.higgsfield.ai`, `d1xarpci4ikg0w.cloudfront.net` (Higgsfield 결과 다운로드)
+- `huggingface.co` 와 모델 파일 서버 (Whisper 모델 첫 다운로드) → 막히면 말소리 구간 방식으로 자동 대체
 
 막히면 대체 경로로 계속 진행한다 (무음+자막, 시스템 폰트, 로컬 음성). 그리고 `get_environment` 를 확인한 뒤 해당 호스트 추가를 한 번만 제안한다 (`update_environment` / `create_environment`).
 사용자 PC 의 Claude Code 에서는 보통 막히지 않는다.

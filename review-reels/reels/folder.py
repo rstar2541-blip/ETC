@@ -7,6 +7,8 @@
   script.json       (선택) 편집한 대본 JSON
   bgm.mp3           (선택) 배경음악 (이름이 bgm / 배경음악 으로 시작하는 오디오)
   음성/ 또는 voice/  (선택) 장면별 음성 파일 01.mp3, 02.mp3 …
+  *.cube            (선택) 색보정 LUT - 모든 영상에 같은 색감
+  logo.png 등       (선택) info.txt 의 "워터마크: logo.png" 로 지정한 그림
 """
 
 from __future__ import annotations
@@ -43,6 +45,17 @@ _KEYS = {
     "bgm_volume": ["배경음악크기", "배경음악볼륨", "bgm볼륨", "bgmvolume"],
     "show_title": ["제목표시", "상단제목"],
     "script_mode": ["대본방식", "대본"],
+    "aspect": ["화면비", "화면비율", "비율", "aspect"],
+    "quality": ["품질", "렌더품질", "quality"],
+    "cover_at": ["표지시점", "표지", "커버"],
+    "jcut": ["j컷", "제이컷", "jcut"],
+    "align": ["자막정렬", "자막타이밍", "align"],
+    "voice_clean": ["음성정리", "녹음정리", "잡음제거"],
+    "look": ["색감", "룩", "look"],
+    "watermark": ["워터마크", "watermark"],
+    "outro": ["엔딩카드", "엔딩", "outro"],
+    "outro_seconds": ["엔딩길이", "엔딩카드길이"],
+    "outro_cta": ["엔딩문구", "버튼문구"],
 }
 _LOOKUP = {alias.lower(): key for key, aliases in _KEYS.items() for alias in aliases}
 
@@ -61,6 +74,17 @@ _VALUE_MAP = {
                        "plain": "plain", "없": "off", "off": "off"},
     "script_mode": {"자동": "auto", "auto": "auto", "claude": "claude", "클로드": "claude",
                     "템플릿": "template", "template": "template"},
+    "aspect": {"둘": "both", "모두": "both", "같이": "both", "both": "both", "16:9": "16:9", "가로": "16:9",
+               "유튜브": "16:9", "9:16": "9:16", "세로": "9:16", "릴스": "9:16"},
+    "quality": {"초안": "draft", "미리": "draft", "draft": "draft", "최종": "final", "본편": "final", "final": "final"},
+    "align": {"whisper": "whisper", "위스퍼": "whisper", "음성": "energy", "구간": "energy", "energy": "energy",
+              "끄": "off", "끔": "off", "off": "off", "자동": "auto", "auto": "auto"},
+    "voice_clean": {"끄": "off", "끔": "off", "off": "off", "아니": "off", "없": "off", "자동": "auto",
+                    "auto": "auto", "켜": "on", "항상": "on", "on": "on", "예": "on"},
+    "look": {"없": "none", "기본": "none", "none": "none", "자연": "natural", "natural": "natural",
+             "따뜻": "warm", "warm": "warm", "차갑": "cool", "차가": "cool", "시원": "cool", "cool": "cool",
+             "선명": "vivid", "쨍": "vivid", "vivid": "vivid", "필름": "film", "film": "film",
+             "흑백": "mono", "mono": "mono"},
 }
 _YES = ("예", "네", "y", "yes", "true", "o", "1", "on", "있", "맞", "협찬", "광고", "제공", "표시", "보이")
 _NO_ANYWHERE = ("아니", "아님", "없", "안 ", "숨", "no", "false")
@@ -100,7 +124,7 @@ def parse_info_text(text: str) -> tuple[dict, dict, list[str]]:
         if not m:
             continue
         key = _LOOKUP.get(re.sub(r"[\s_\-()]", "", m.group(1)).lower())
-        val = re.sub(r"\s+#.*$", "", m.group(2)).strip()  # 줄 끝 # 설명 제거
+        val = re.sub(r"(^|\s+)#.*$", "", m.group(2)).strip()  # 줄 끝 # 설명 제거 (값 없이 설명만 있는 줄 포함)
         if not key:
             warnings.append(f"알 수 없는 항목은 건너뜀: {m.group(1).strip()}")
             continue
@@ -140,6 +164,21 @@ def parse_info_text(text: str) -> tuple[dict, dict, list[str]]:
                 opts[key] = n / 100.0 if n > 1 else n
         elif key == "show_title":
             opts["show_title"] = _yes(val)
+        elif key in ("aspect", "quality", "align", "voice_clean", "look"):
+            mapped = _map(key, val)
+            if mapped:
+                opts[key] = mapped
+            else:
+                warnings.append(f"{m.group(1).strip()} 값을 이해하지 못함: {val}")
+        elif key in ("cover_at", "jcut", "outro_seconds"):
+            n = _num(val)
+            if n is not None:
+                opts[key] = n
+        elif key in ("watermark", "outro_cta"):
+            opts[key] = val
+        elif key == "outro":
+            v = val.lower()
+            opts["outro"] = "remotion" if ("remotion" in v or "리모션" in v) else ("on" if _yes(val) else "off")
     return info, opts, warnings
 
 
@@ -175,6 +214,13 @@ def read_folder(folder: Path) -> FolderProject:
     bgm = next((p for p in files if p.suffix.lower() in AUDIO_EXTS
                 and re.match(r"^(bgm|배경음악|music)", p.stem, re.I)), None)
     voice_dir = next((folder / n for n in ("음성", "voice", "voices") if (folder / n).is_dir()), None)
+    lut = next((p for p in files if p.suffix.lower() == ".cube"), None)
+    if lut and "lut" not in opts:
+        opts["lut"] = str(lut.resolve())
+    wm = opts.get("watermark")
+    if wm and (folder / wm).is_file():  # 폴더 안 그림 파일 이름이면 경로로 바꾼다
+        opts["watermark"] = str((folder / wm).resolve())
+        media = [p for p in media if p.name != wm]  # 워터마크 그림은 장면 소재에서 뺀다
     if not media:
         warnings.append("사진·영상이 없습니다.")
     return FolderProject(folder, media, info, opts, script_txt, script_json, bgm, voice_dir, warnings)

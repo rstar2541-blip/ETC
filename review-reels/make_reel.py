@@ -70,6 +70,24 @@ def main() -> int:
     v.add_argument("--bgm-volume", type=float, default=0.18)
     v.add_argument("--fit", type=float, default=0.0, metavar="초",
                    help="영상을 이 길이에 맞춤: 문장 사이 쉼을 줄이고, 목소리를 조금 빠르게(최대 1.35배), 영상은 그만큼 배속")
+    v.add_argument("--aspect", default="9:16", choices=["9:16", "16:9", "both"],
+                   help="화면 비율. both = 같은 대본으로 릴스(9:16)와 유튜브(16:9)를 함께")
+    v.add_argument("--draft", action="store_true", help="절반 크기로 빠르게 미리보기(540p 프록시). 올릴 때는 빼고 다시 렌더")
+    v.add_argument("--cover-at", type=float, default=0.0, metavar="초", help="표지로 쓸 시점 (기본 0 = 첫 프레임)")
+    v.add_argument("--jcut", type=float, default=0.0, metavar="초",
+                   help="J컷: 다음 장면 목소리를 화면 전환보다 먼저 시작 (0.1~0.3 권장)")
+    v.add_argument("--align", default="auto", choices=["auto", "whisper", "energy", "off"],
+                   help="단어 타이밍이 없는 음성(외부 파일 등)의 자막 맞추기 방식")
+    v.add_argument("--voice-clean", default="auto", choices=["auto", "on", "off"],
+                   help="외부 음성 정리: 잡음 제거(auto=잡음 있을 때만) → 0.3초 넘는 쉼 줄이기 → 음량 맞추기")
+    v.add_argument("--look", default="none",
+                   choices=["none", "natural", "warm", "cool", "vivid", "film", "mono"], help="시리즈 색감 프리셋")
+    v.add_argument("--lut", help="색보정 LUT 파일(.cube) - --look 보다 우선")
+    v.add_argument("--watermark", default="", help="모든 화면에 넣을 글자(@아이디) 또는 PNG 파일")
+    v.add_argument("--outro", nargs="?", const="on", default="off", choices=["off", "on", "remotion"],
+                   help="모션 그래픽 엔딩 카드 (상품명·별점·가격·저장하고 팔로우). remotion = Remotion 으로 렌더")
+    v.add_argument("--outro-seconds", type=float, default=2.2)
+    v.add_argument("--outro-cta", default="저장하고 팔로우", help="엔딩 카드 버튼 문구")
     args = ap.parse_args()
 
     files = collect(args.media)
@@ -90,6 +108,10 @@ def main() -> int:
         "transition": args.transition, "subtitle_style": args.subs, "show_title": not args.no_title,
         "original_audio": args.original_audio, "bgm": args.bgm, "bgm_volume": args.bgm_volume,
         "script_mode": args.script_mode, "voice_dir": args.voice_dir, "fit_seconds": args.fit,
+        "aspect": args.aspect, "quality": "draft" if args.draft else "final", "cover_at": args.cover_at,
+        "jcut": args.jcut, "align": args.align, "voice_clean": args.voice_clean, "look": args.look,
+        "lut": args.lut, "watermark": args.watermark, "outro": args.outro, "outro_seconds": args.outro_seconds,
+        "outro_cta": args.outro_cta,
     })
 
     def progress(frac, msg=""):
@@ -114,8 +136,13 @@ def main() -> int:
         return 0
 
     res = proj.render(script)
-    print(f"\n✅ 영상: {res['video']}\n   자막: {res['srt']}\n   표지: {res['cover']}\n   게시글: {res['caption']}"
-          f"\n   업로드 정보: {res['publish']}")
+    print("\n✅ 완료")
+    for layout, o in res["outputs"].items():
+        print(f"   영상 {layout}: {o['video']}  (표지 {o['cover'].name})")
+    print(f"   자막: {res['srt']} · {res['vtt'].name}\n   게시글: {res['caption']}")
+    if res.get("caption_youtube"):
+        print(f"   유튜브 설명: {res['caption_youtube']}")
+    print(f"   업로드 정보: {res['publish']}")
     return 0
 
 

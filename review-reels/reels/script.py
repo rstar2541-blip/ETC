@@ -82,6 +82,13 @@ class Script:
         tags = " ".join(self.hashtags)
         return f"{self.post_caption}\n\n{tags}".strip()
 
+    def youtube_caption(self, max_tags: int = 2) -> str:
+        """유튜브(16:9)용 설명: 제목 + 본문 + 해시태그 2개 (광고·협찬 표기는 항상 남김)."""
+        must = [h for h in self.hashtags if h in ("#광고", "#협찬")]
+        tags = (must + [h for h in self.hashtags if h not in must])[:max(max_tags, len(must))]
+        title = self.title.replace("\n", " ").replace(" / ", " ").strip()
+        return "\n\n".join(x for x in (title, self.post_caption, " ".join(tags)) if x).strip()
+
 
 # ---------------------------------------------------------------- 직접 입력
 

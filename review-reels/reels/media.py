@@ -342,3 +342,44 @@ def track_points(m: Media, start: float, length: float, step: float = 0.5) -> li
         avg = sum(p[1] for p in pts) / len(pts)
         return [(0.0, avg)]
     return pts
+
+
+def face_track(path: Path, start: float, length: float, src_size: tuple[int, int], fps: float = 2.0,
+               fallback_x: float = 0.5) -> list[tuple[float, float]]:
+    """구간 안에서 얼굴(없으면 화면에서 눈에 띄는 곳)을 따라가는 가로 중심 (상대시간, 0~1).
+
+    세로(9:16)로 자를 때 카메라가 말하는 사람을 따라가게 한다. 부드럽게 평활화하고, 거의 안 움직이면 고정.
+    """
+    w0, h0 = src_size
+    w = 480
+    h = max(2, int(round(w * h0 / max(1, w0) / 2)) * 2)
+    raw = ff.run(["-ss", f"{start:.3f}", "-t", f"{length:.3f}", "-i", str(path), "-an",
+                  "-vf", f"fps={fps:.3f},scale={w}:{h}", "-f", "rawvideo", "-pix_fmt", "rgb24", "pipe:1"],
+                 capture=True)
+    n = len(raw) // (w * h * 3)
+    if n == 0:
+        return [(0.0, fallback_x)]
+    frames = np.frombuffer(raw[: n * w * h * 3], np.uint8).reshape(n, h, w, 3)
+    xs = np.zeros(n)
+    is_face = np.zeros(n, bool)
+    prev = None
+    for i, fr in enumerate(frames):
+        im = Image.fromarray(fr)
+        small = np.asarray(im.convert("L").resize((ANALYSIS_SIZE, ANALYSIS_SIZE)), np.float32)
+        c = _face_center(im)
+        if c is not None:
+            xs[i], is_face[i] = c[0], True
+        else:
+            xs[i] = _center_of_interest(small, np.abs(small - prev) if prev is not None else None)[0]
+        prev = small
+    if is_face.any():  # 얼굴이 한 번이라도 나오면 얼굴 위치만 이어서 쓴다 (얼굴 없는 프레임은 보간)
+        idx = np.flatnonzero(is_face)
+        xs = np.interp(np.arange(n), idx, xs[idx])
+    k = min(n, max(1, int(fps * 1.5)))
+    if k > 1:
+        pad = np.pad(xs, (k // 2, k - 1 - k // 2), mode="edge")
+        xs = np.convolve(pad, np.ones(k) / k, mode="valid")
+    pts = [(i / fps, float(x)) for i, x in enumerate(xs)]
+    if max(p[1] for p in pts) - min(p[1] for p in pts) < 0.04:
+        return [(0.0, sum(p[1] for p in pts) / len(pts))]
+    return pts

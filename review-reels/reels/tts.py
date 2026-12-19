@@ -111,20 +111,26 @@ def find_voice_files(voice_dir: Path | None, n: int) -> dict[int, Path]:
     return found
 
 
-def _prep_external(src: Path, out: Path) -> float:
-    """외부 음성(Higgsfield·ElevenLabs·직접 녹음 등)의 앞뒤 무음을 잘라 타이밍을 맞춘다."""
-    trim = ("silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.06,areverse,"
-            "silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.06,areverse")
-    ff.run(["-i", str(src), "-af", f"{trim},aresample=48000", "-ac", "2", str(out)])
-    d = ff.duration_of(out)
-    if d < 0.2:  # 전부 무음으로 잘렸으면 원본 그대로
-        ff.run(["-i", str(src), "-af", "aresample=48000", "-ac", "2", str(out)])
-        d = ff.duration_of(out)
-    return d
+def _prep_external(src: Path, out: Path, clean: str = "auto", log=print) -> float:
+    """외부 음성(Higgsfield·ElevenLabs·직접 녹음 등) 정리: 잡음 제거(잡음이 있을 때) → 앞뒤 무음 자르기
+    → 문장 중간 0.3초 넘는 쉼 줄이기 → 장면끼리 음량 맞추기(-16 LUFS). clean="off" 면 앞뒤 무음만 자른다."""
+    from .audio import clean_voice
+
+    r = clean_voice(src, out, clean, log=log)
+    notes = []
+    if r["denoised"]:
+        notes.append(f"잡음 제거(바닥 {r['noise_floor']}dB)")
+    if r["shortened"] >= 0.05:
+        notes.append(f"긴 쉼 {r['shortened']:.1f}초 줄임")
+    if abs(r["gain"]) >= 0.5:
+        notes.append(f"음량 {r['gain']:+.1f}dB")
+    if notes:
+        log(f"  {src.name}: {' · '.join(notes)}")
+    return r["duration"]
 
 
 def synthesize_all(texts: list[str], out_dir: Path, voice: str, rate: int, engine: str = "auto",
-                   log=print, voice_dir: Path | None = None) -> list[Speech]:
+                   log=print, voice_dir: Path | None = None, voice_clean: str = "auto") -> list[Speech]:
     out_dir.mkdir(parents=True, exist_ok=True)
     results: list[Speech | None] = [None] * len(texts)
     targets = [(i, t.strip()) for i, t in enumerate(texts)]
@@ -138,7 +144,7 @@ def synthesize_all(texts: list[str], out_dir: Path, voice: str, rate: int, engin
             continue
         o = out_dir / f"voice_{i:02d}_ext.wav"
         try:
-            results[i] = Speech(targets[i][1], o, _prep_external(src, o), [], "file")
+            results[i] = Speech(targets[i][1], o, _prep_external(src, o, voice_clean, log), [], "file")
         except Exception as e:
             log(f"음성 파일을 읽지 못함({src.name}): {str(e)[:120]}")
     if external:

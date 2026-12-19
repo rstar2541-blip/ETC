@@ -81,8 +81,12 @@ def _run_render(job: Job) -> None:
     try:
         job.status = "rendering"
         res = job.project.render(job.script)
+        primary = next(o for o in res["outputs"].values() if o["video"] == res["video"])
+        wide = res["outputs"].get("16:9")
         job.outputs = {
             "video": res["video"].name,
+            "video_wide": wide["video"].name if wide and wide is not primary else None,
+            "size": f"{primary['width']}×{primary['height']}",
             "srt": res["srt"].name,
             "cover": res["cover"].name,
             "caption": res["caption"].read_text(encoding="utf-8"),

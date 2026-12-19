@@ -5,8 +5,45 @@ from __future__ import annotations
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-# 인스타그램 릴스 규격
+# 인스타그램 릴스 규격 (기본 화면). 16:9 는 Canvas 로 따로 만든다.
 W, H, FPS = 1080, 1920, 30
+
+
+def even(x: float) -> int:
+    return max(2, int(round(x / 2.0)) * 2)
+
+
+@dataclass(frozen=True)
+class Canvas:
+    """출력 화면 크기. layout 은 자막·제목 배치 기준(9:16 / 16:9), w·h 는 실제 렌더 크기(초안이면 절반)."""
+
+    w: int = W
+    h: int = H
+    layout: str = "9:16"
+
+    @property
+    def vertical(self) -> bool:
+        return self.layout == "9:16"
+
+    @property
+    def aspect(self) -> float:
+        return self.w / self.h
+
+    @property
+    def full(self) -> "Canvas":
+        """자막 좌표계(PlayRes)로 쓰는 원래 크기."""
+        return CANVASES[self.layout]
+
+    def scaled(self, k: float) -> "Canvas":
+        return Canvas(even(self.w * k), even(self.h * k), self.layout)
+
+    @property
+    def suffix(self) -> str:
+        """결과 파일 이름 꼬리표. 9:16 은 기존 이름(reel.mp4) 그대로."""
+        return "" if self.vertical else "_16x9"
+
+
+CANVASES = {"9:16": Canvas(1080, 1920, "9:16"), "16:9": Canvas(1920, 1080, "16:9")}
 
 IMAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".heic", ".heif", ".bmp", ".gif"}
 VIDEO_EXTS = {".mp4", ".mov", ".m4v", ".avi", ".mkv", ".webm", ".3gp"}
@@ -92,6 +129,18 @@ class Options:
     script_mode: str = "auto"      # auto | claude | template
     model: str = DEFAULT_MODEL
     fit_seconds: float = 0.0       # >0 이면 이 길이(초)에 맞춰 목소리·쉼·영상 배속을 조절
+    aspect: str = "9:16"           # 9:16 | 16:9 | both (같은 대본으로 세로·가로 둘 다)
+    quality: str = "final"         # final (crf 18 slow) | draft (절반 크기 빠른 미리보기)
+    cover_at: float = 0.0          # 표지로 쓸 시점(초). 0 = 첫 프레임(제목이 바로 보임)
+    jcut: float = 0.0              # 다음 장면 목소리를 화면 전환보다 이만큼(초) 먼저 시작 (J컷, 0~0.4)
+    align: str = "auto"            # 단어 타이밍이 없는 음성: auto(whisper→음성구간) | whisper | energy | off
+    voice_clean: str = "auto"      # 외부 음성 정리(잡음 제거→긴 무음 줄이기→음량 맞추기): auto | on | off
+    look: str = "none"             # 색감 통일: none | natural | warm | cool | vivid | film | mono
+    lut: str | None = None         # .cube LUT 파일 (look 보다 우선)
+    watermark: str = ""            # 모든 화면에 넣을 글자(@아이디) 또는 PNG 경로
+    outro: str = "off"             # 엔딩 카드(모션 그래픽): off | on(내장) | remotion
+    outro_seconds: float = 2.2
+    outro_cta: str = "저장하고 팔로우"
 
     @classmethod
     def from_dict(cls, d: dict) -> "Options":
@@ -106,6 +155,9 @@ class Options:
             ("original_audio", float, 0.0, 1.0),
             ("bgm_volume", float, 0.0, 1.0),
             ("fit_seconds", float, 0.0, 90.0),
+            ("cover_at", float, 0.0, 600.0),
+            ("jcut", float, 0.0, 0.4),
+            ("outro_seconds", float, 1.2, 5.0),
         ):
             if d.get(key) not in (None, ""):
                 try:
@@ -118,9 +170,18 @@ class Options:
             ("transition", {"mix", "fade", "slide", "none"}),
             ("subtitle_style", {"highlight", "plain", "off"}),
             ("script_mode", {"auto", "claude", "template"}),
+            ("aspect", {"9:16", "16:9", "both"}),
+            ("quality", {"final", "draft"}),
+            ("align", {"auto", "whisper", "energy", "off"}),
+            ("voice_clean", {"auto", "on", "off"}),
+            ("look", set(LOOKS)),
+            ("outro", {"off", "on", "remotion"}),
         ):
             if d.get(key) in allowed:
                 setattr(o, key, d[key])
+        for key in ("lut", "watermark", "outro_cta"):
+            if d.get(key) not in (None, ""):
+                setattr(o, key, str(d[key]))
         if "show_title" in d:
             o.show_title = str(d["show_title"]).lower() in ("1", "true", "on", "yes")
         if d.get("bgm"):
@@ -133,6 +194,23 @@ class Options:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    def canvases(self) -> list[Canvas]:
+        names = ["9:16", "16:9"] if self.aspect == "both" else [self.aspect]
+        k = 0.5 if self.quality == "draft" else 1.0
+        return [CANVASES[n].scaled(k) for n in names]
+
+
+# 시리즈 색감 프리셋 (ffmpeg 필터). LUT 파일이 없을 때 모든 영상에 같은 톤을 입힌다.
+LOOKS = {
+    "none": "",
+    "natural": "eq=contrast=1.04:saturation=1.06",
+    "warm": "colorbalance=rs=0.05:gs=0.01:bs=-0.05:rm=0.03:bm=-0.03,eq=saturation=1.08",
+    "cool": "colorbalance=rs=-0.04:bs=0.05:rm=-0.02:bm=0.03,eq=saturation=1.02",
+    "vivid": "eq=contrast=1.08:saturation=1.25,unsharp=5:5:0.4",
+    "film": "curves=preset=medium_contrast,colorbalance=rs=0.03:bs=-0.02:rh=0.02:bh=-0.03,eq=saturation=0.92",
+    "mono": "hue=s=0,eq=contrast=1.08",
+}
 
 
 def ensure_dir(p: Path) -> Path:

@@ -227,6 +227,25 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 
         <p class="hint">장면마다 하나씩, 파일 이름에 장면 번호를 넣어 주세요 (01.mp3, 02.mp3 …). 넣은 장면은 위 AI 목소리 대신 이 파일을 쓰고, 앞뒤 무음은 자동으로 잘라요.
           Claude 에게 "Higgsfield 로 한국어 음성 만들어 줘"라고 하면 <a id="narrLink" target="_blank">장면별 대사(narration.json)</a>로 파일을 만들어 줍니다.</p></div>
       <div class="full"><label class="check"><input id="showTitle" type="checkbox" checked> 상단 제목 계속 보이기</label></div>
+      <div class="full"><label>화면 비율</label>
+        <div class="seg">
+          <input type="radio" name="aspect" id="a-v" value="9:16" checked><label for="a-v">세로 9:16 (릴스·쇼츠)</label>
+          <input type="radio" name="aspect" id="a-h" value="16:9"><label for="a-h">가로 16:9 (유튜브)</label>
+          <input type="radio" name="aspect" id="a-b" value="both"><label for="a-b">둘 다</label>
+        </div></div>
+      <div class="full"><label>색감 (시리즈 통일)</label>
+        <div class="seg">
+          <input type="radio" name="look" id="l-none" value="none" checked><label for="l-none">원본</label>
+          <input type="radio" name="look" id="l-natural" value="natural"><label for="l-natural">자연</label>
+          <input type="radio" name="look" id="l-warm" value="warm"><label for="l-warm">따뜻</label>
+          <input type="radio" name="look" id="l-cool" value="cool"><label for="l-cool">차갑</label>
+          <input type="radio" name="look" id="l-vivid" value="vivid"><label for="l-vivid">선명</label>
+          <input type="radio" name="look" id="l-film" value="film"><label for="l-film">필름</label>
+        </div></div>
+      <div><label for="watermark">워터마크 (선택)</label><input id="watermark" type="text" placeholder="예) @my_review"></div>
+      <div style="display:flex;flex-direction:column;justify-content:end;gap:6px">
+        <label class="check"><input id="outro" type="checkbox"> 엔딩 카드 (상품명·별점·저장하고 팔로우)</label>
+        <label class="check"><input id="draft" type="checkbox"> 빠른 미리보기 (절반 크기 초안)</label></div>
     </div>
   </div>
 
@@ -262,6 +281,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 
       <div>
         <div class="dl">
           <a id="dlVideo"><button class="primary" style="width:auto">⬇ MP4 받기</button></a>
+          <a id="dlWide" class="hidden"><button class="primary" style="width:auto">⬇ 16:9 받기</button></a>
           <a id="dlSrt"><button class="ghost">자막 SRT</button></a>
           <a id="dlCover"><button class="ghost">표지 이미지</button></a>
           <a id="dlPublish" title="Claude 에게 Metricool 예약을 부탁할 때 쓰는 정보"><button class="ghost">업로드 정보</button></a>
@@ -464,7 +484,9 @@ $('#render').addEventListener('click', async () => {
   const options = {
     voice: radio('voice'), rate: +$('#rate').value, frame_mode: radio('frame'), transition: radio('tr'),
     subtitle_style: radio('subs'), show_title: $('#showTitle').checked, original_audio: +$('#origAudio').value / 100,
-    bgm_volume: +$('#bgmVol').value / 100,
+    bgm_volume: +$('#bgmVol').value / 100, aspect: radio('aspect'), look: radio('look'),
+    watermark: $('#watermark').value.trim(), outro: $('#outro').checked ? 'on' : 'off',
+    quality: $('#draft').checked ? 'draft' : 'final',
   };
   const fd = new FormData();
   const bgm = $('#bgm').files[0];
@@ -493,7 +515,10 @@ function showResult(job) {
   $('#dlSrt').href = `${base}${o.srt}?dl=1`;
   $('#dlCover').href = `${base}${o.cover}?dl=1`;
   $('#caption').value = o.caption;
-  $('#resultInfo').textContent = `${o.duration}초 · 1080×1920`;
+  $('#resultInfo').textContent = `${o.duration}초 · ${o.size || '1080×1920'}`;
+  $('#video').style.aspectRatio = (o.size || '').startsWith('1920') || (o.size || '').startsWith('960') ? '16/9' : '9/16';
+  $('#dlWide').classList.toggle('hidden', !o.video_wide);
+  if (o.video_wide) $('#dlWide').href = `${base}${o.video_wide}?dl=1`;
   $('#dlPublish').href = `${base}publish.json?dl=1`;
   $('#ttsWarn').textContent = o.tts.includes('none')
     ? '⚠ 일부 장면은 AI 음성을 만들지 못해 무음입니다. 인터넷 연결을 확인하고 다시 만들어 보세요.' : '';

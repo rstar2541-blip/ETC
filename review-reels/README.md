@@ -97,6 +97,35 @@ python make_reel.py 사진폴더/ --name "치즈 돈까스" --category food --pr
 | `--info-json info.json` | 리뷰 정보를 JSON 파일로 (구글 시트 한 줄을 옮길 때) |
 | `--voice-dir 폴더` | 장면별 음성 파일(01.mp3, 02.wav …)을 AI 음성 대신 사용 — 내 녹음, Higgsfield·ElevenLabs 음성 등. 앞뒤 무음 자동 제거 |
 | `--script-only` / `--from-json` | 대본만 만들고 `script.json` 을 고친 뒤 그걸로 렌더 |
+| `--aspect both` | 같은 대본으로 릴스(9:16) + 유튜브(16:9, `reel_16x9.mp4`)를 함께. 유튜브 설명(`caption_youtube.txt`, 해시태그 2개)도 생김 |
+| `--draft` | 절반 크기(540p)로 빠르게 미리보기. 확인 후 빼고 다시 렌더 |
+| `--outro` / `--outro remotion` | 모션 그래픽 엔딩 카드 (상품명 → 별점이 하나씩 튕기며 → 가격·한줄평 → '저장하고 팔로우') |
+| `--look warm` / `--lut 파일.cube` | 시리즈 색감 통일 (`natural` `warm` `cool` `vivid` `film` `mono`, 또는 LUT) |
+| `--watermark "@아이디"` | 모든 화면에 워터마크 (PNG 파일도 가능) |
+| `--jcut 0.2` | J컷: 다음 장면 목소리가 화면 전환보다 0.2초 먼저 |
+| `--cover-at 0` | 표지 시점(초). 기본 0 = 첫 프레임 (제목이 0초부터 보여 그대로 표지) |
+| `--voice-clean auto` | 외부 음성: 잡음 제거(잡음 있을 때) → 0.3초 넘는 쉼 줄이기 → 장면끼리 음량 맞추기 |
+| `--align auto` | 외부 음성 자막 타이밍: Whisper(설치돼 있으면) → 말소리 구간 비례 |
+
+결과물: `reel.mp4`(H.264 crf 18 · slow) · `cover.jpg`(0초) · `reel.srt` · `reel.vtt` · `caption.txt` · `publish.json`
+
+### 긴 영상 → 쇼츠 여러 개 (`make_shorts.py`)
+
+```bash
+python make_shorts.py 라이브.mp4 -o 쇼츠 --list-only                     # 후보(candidates.json)만
+python make_shorts.py 라이브.mp4 -o 쇼츠 --count 5 --cut-silence 0.3 --copy-cuts
+python make_shorts.py 라이브.mp4 -o 쇼츠 --pick picks.json --aspect both  # [{"start":..,"end":..,"title":"훅"}]
+```
+
+- 문장 경계(Whisper, 없으면 쉼) · 장면 전환 · 소리 크기 · 화면 점수로 15~45초 하이라이트를 고릅니다.
+- 얼굴을 따라가며 9:16 으로 자르고, 단어 자막(Whisper 가 있을 때) · 음량 -14 LUFS · 0초 표지를 넣습니다.
+- `--cut-silence 0.3` = 0.3초 넘는 무음을 잘라 점프컷, `--copy-cuts` = 원본 화질 그대로(-c copy) 컷도 `raw/` 에 저장.
+- 본인이 찍었거나 쓸 권리가 있는 영상에만 쓰세요.
+
+### (선택) Whisper · Remotion
+
+- **Whisper 단어 자막**: `pip install faster-whisper` → 처음 한 번 Hugging Face 에서 모델을 받습니다 (`REELS_WHISPER_MODEL=small` 기본, `medium`·`large-v3-turbo` 는 더 정확·더 느림). 없으면 말소리 구간 방식으로 자동 대체.
+- **Remotion 엔딩 카드**: Node.js 설치 후 `cd motion && npm install` → `--outro remotion`. `npm run studio` 로 카드 디자인을 브라우저에서 고칠 수 있어요. (Remotion 은 개인·3인 이하 회사 무료, 그보다 큰 회사는 회사 라이선스 필요)
 
 ### 대본 직접 쓰기 (`--script 대본.txt` 또는 웹에서 "직접 쓰기")
 
@@ -155,13 +184,19 @@ review-reels/
 ├─ app.py              웹 화면 (Flask, 127.0.0.1:7860)
 ├─ make_reel.py        명령줄 버전
 ├─ run_folder.py       폴더 하나(사진+info.txt) → 릴스 (GitHub Actions 가 사용)
+├─ make_shorts.py      긴 영상 → 쇼츠 여러 개
 ├─ static/index.html   업로드 · 대본 편집 · 결과 화면
+├─ motion/             (선택) Remotion 엔딩 카드 프로젝트
 └─ reels/
-   ├─ media.py         사진 보정(EXIF·HEIC) · 피사체 중심 · 영상 구간 점수 · 크롭 추적
+   ├─ media.py         사진 보정(EXIF·HEIC) · 피사체 중심 · 영상 구간 점수 · 크롭 추적 · 얼굴 추적
    ├─ script.py        Claude 대본(JSON 스키마) · 템플릿 · 직접 입력 파싱
-   ├─ tts.py           edge-tts (단어 타이밍) → gTTS → 무음
-   ├─ subtitles.py     단어 정렬 · 자막 덩어리 · ASS 스타일 · SRT
-   ├─ render.py        ffmpeg 컷 렌더 · xfade 전환 · 오디오 믹스(더킹 · loudnorm)
+   ├─ tts.py           edge-tts (단어 타이밍) → gTTS → 무음 / 외부 음성 정리
+   ├─ audio.py         잡음 제거 → 긴 쉼 줄이기 → 음량 맞추기
+   ├─ align.py         Whisper 받아쓰기 → 대본 단어 타이밍 (없으면 말소리 구간 비례)
+   ├─ subtitles.py     단어 정렬 · 자막 덩어리 · ASS 스타일(9:16·16:9, 스프링 팝) · SRT · VTT
+   ├─ render.py        ffmpeg 컷 렌더(화면 크기·초안) · xfade 전환 · 색감/LUT · 워터마크 · 오디오 믹스(더킹 · loudnorm)
+   ├─ motion.py        엔딩 카드 (내장 스프링 애니메이션 / Remotion)
+   ├─ shorts.py        하이라이트 후보 점수 · 점프컷 · 얼굴 따라 세로 자르기
    ├─ publish.py       publish.json → Metricool 예약 페이로드 · 업로드용 미리보기본
    ├─ folder.py        info.txt(한국어 "항목: 값") 읽기
    └─ pipeline.py      전체 흐름
