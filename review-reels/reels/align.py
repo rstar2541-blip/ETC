@@ -46,6 +46,8 @@ def whisper_available() -> bool:
 def _model(log=print):
     if _state["model"] is not None:
         return _state["model"]
+    # 회사망·클라우드처럼 허용 호스트가 정해진 곳에서도 받도록 Xet 가속 대신 일반 HTTPS 로 받는다
+    os.environ.setdefault("HF_HUB_DISABLE_XET", "1")
     from faster_whisper import WhisperModel
 
     name = os.environ.get("REELS_WHISPER_MODEL", "small")
@@ -57,8 +59,10 @@ def _model(log=print):
 def transcribe(path: Path, prompt: str = "", lang: str = "ko", log=print) -> list[dict]:
     """받아쓰기. [{"start","end","text","words":[(s,e,w)…]}] 문장(세그먼트) 단위. 실패하면 예외."""
     model = _model(log)
+    # 소리는 ffmpeg 로 직접 풀어서 넘긴다 (faster-whisper 내장 디코더는 PyAV 버전에 따라 깨질 수 있음)
+    audio = decode(path, 16000, 1)
     segments, _info = model.transcribe(
-        str(path), language=lang, word_timestamps=True, beam_size=5, vad_filter=False,
+        audio, language=lang, word_timestamps=True, beam_size=5, vad_filter=False,
         condition_on_previous_text=False, initial_prompt=(prompt[:400] or None))
     out = []
     for seg in segments:
@@ -144,6 +148,6 @@ def align_speech(path: Path, text: str, duration: float, mode: str = "auto", pro
         except Exception as e:  # 모델 내려받기 실패 등 → 이번 실행에서는 다시 시도하지 않음
             _state["failed"] = f"{e.__class__.__name__}: {str(e)[:160]}"
             log(f"⚠ Whisper 를 쓸 수 없어 음성 구간 방식으로 맞춥니다 ({_state['failed']})")
-    elif mode == "whisper":
+    elif mode == "whisper" and _state["failed"] is None:
         log("⚠ faster-whisper 가 없어 음성 구간 방식으로 맞춥니다 (pip install faster-whisper).")
     return energy_words(path, text), "energy"
