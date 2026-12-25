@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>릴스 자동 편집기</title>
+<style>
+:root {
+  --bg: #f6f4f1; --card: #ffffff; --ink: #1d1b19; --muted: #6f6a64; --line: #e6e1da;
+  --accent: #e8472a; --accent-ink: #ffffff; --accent-soft: #fff0eb; --yellow: #ffe600;
+  --ok: #1f7d49; --err: #c5221f; --radius: 14px;
+  --shadow: 0 1px 2px rgba(0,0,0,.04), 0 6px 24px rgba(0,0,0,.06);
+}
+@media (prefers-color-scheme: dark) {
+  :root { --bg: #151413; --card: #1f1d1b; --ink: #f1eee9; --muted: #a39d96; --line: #34302c; --accent: #ff7a59; --accent-ink: #1d0d08;
+          --accent-soft: #3a2119; --ok: #5cc98c; --err: #ff8a80; --shadow: none; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink);
+  font: 15px/1.55 "Pretendard", "Apple SD Gothic Neo", "Malgun Gothic", system-ui, sans-serif; }
+header { padding: 28px 16px 8px; text-align: center; }
+header h1 { margin: 0; font-size: 26px; letter-spacing: -.02em; }
+header h1 span { background: linear-gradient(transparent 60%, var(--yellow) 60%); padding: 0 4px; }
+@media (prefers-color-scheme: dark) { header h1 span { background: linear-gradient(transparent 78%, var(--yellow) 78%); } }
+header p { margin: 6px 0 0; color: var(--muted); }
+.steps { display: flex; gap: 8px; justify-content: center; margin: 18px auto 0; flex-wrap: wrap; list-style: none; padding: 0; }
+.steps li { padding: 6px 14px; border-radius: 999px; background: var(--card); border: 1px solid var(--line);
+  color: var(--muted); font-size: 13px; font-weight: 600; }
+.steps li.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+main { max-width: 920px; margin: 0 auto; padding: 16px; }
+.card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  box-shadow: var(--shadow); padding: 20px; margin-bottom: 16px; }
+.card h2 { margin: 0 0 14px; font-size: 17px; }
+.hidden { display: none !important; }
+label, .label { display: block; font-size: 13px; font-weight: 600; color: var(--muted); margin: 0 0 6px; }
+input[type=text], input[type=number], select, textarea {
+  width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--bg); color: var(--ink); font: inherit; }
+textarea { resize: vertical; min-height: 72px; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
+.grid { display: grid; gap: 14px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.grid .full { grid-column: 1 / -1; }
+@media (max-width: 640px) { .grid { grid-template-columns: 1fr; } }
+.seg { display: flex; flex-wrap: wrap; gap: 6px; }
+.seg input, .modes input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.seg label { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; cursor: pointer;
+  color: var(--ink); font-weight: 500; background: var(--bg); }
+.seg input:checked + label { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 700; }
+.modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+.modes label { margin: 0; height: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; background: var(--bg); color: var(--ink); }
+.modes b { display: block; font-size: 15px; }
+.modes small { color: var(--muted); font-weight: 500; line-height: 1.45; display: block; margin-top: 2px; }
+.modes input:checked + label { background: var(--accent-soft); border-color: var(--accent); }
+.modes input:checked + label b { color: var(--accent); }
+.seg input:focus-visible + label, .modes input:focus-visible + label, button:focus-visible, .drop:focus-visible, summary:focus-visible, a:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px; }
+.drop { border: 2px dashed var(--line); border-radius: var(--radius); padding: 28px 16px; text-align: center;
+  cursor: pointer; transition: .15s; background: var(--bg); }
+.drop.over, .drop:hover { border-color: var(--accent); background: var(--accent-soft); }
+.drop b { display: block; font-size: 16px; margin-bottom: 4px; }
+.drop small { color: var(--muted); }
+.thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-top: 14px; }
+.thumb { position: relative; aspect-ratio: 9/16; border-radius: 10px; overflow: hidden; background: #000; }
+.thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; position: relative; }
+.thumb .ph { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; padding: 26px 8px 34px; color: #ddd; background: #2b2826;
+  font-size: 11px; line-height: 1.35; text-align: center; word-break: break-all; }
+.thumb .ph b { font-size: 26px; }
+.thumb .no { position: absolute; left: 6px; top: 6px; background: var(--accent); color: var(--accent-ink); font-weight: 800;
+  font-size: 12px; border-radius: 6px; padding: 1px 7px; }
+.thumb .kind { position: absolute; right: 6px; top: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px;
+  border-radius: 6px; padding: 1px 6px; }
+.thumb .tools { position: absolute; inset: auto 0 0 0; display: flex; justify-content: space-between;
+  background: linear-gradient(transparent, rgba(0,0,0,.7)); padding: 14px 4px 4px; }
+.thumb .tools button { background: rgba(255,255,255,.9); color: #111; border: 0; border-radius: 6px; width: 28px; height: 26px;
+  cursor: pointer; font-weight: 700; }
+button.primary, a.primary { background: var(--accent); color: var(--accent-ink); border: 0; border-radius: 12px; padding: 14px 22px;
+  font: inherit; font-weight: 800; font-size: 16px; cursor: pointer; width: 100%; text-decoration: none; text-align: center; display: inline-block; }
+button.primary:disabled { opacity: .5; cursor: progress; }
+button.ghost, a.ghost { background: transparent; color: var(--ink); border: 1px solid var(--line); border-radius: 10px;
+  padding: 8px 12px; font: inherit; cursor: pointer; text-decoration: none; display: inline-block; }
+button.ghost:hover, a.ghost:hover { border-color: var(--accent); color: var(--accent); }
+.hint { color: var(--muted); font-size: 13px; margin: 6px 0 0; }
+details > summary { cursor: pointer; font-weight: 700; }
+details[open] > summary { margin-bottom: 14px; }
+.scene { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: var(--bg); }
+.scene-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.scene-head .num { font-weight: 800; color: var(--accent); }
+.scene-head .sp { flex: 1; }
+.mini { padding: 4px 9px !important; font-size: 13px !important; }
+.picker { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; margin-bottom: 8px; }
+.pick { flex: 0 0 auto; width: 46px; aspect-ratio: 9/16; border-radius: 7px; overflow: hidden; position: relative;
+  border: 2px solid transparent; cursor: pointer; opacity: .45; background: #000; padding: 0; }
+.pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pick.on { border-color: var(--accent); opacity: 1; }
+.pick span { position: absolute; left: 2px; top: 2px; font-size: 10px; font-weight: 800; color: #fff;
+  background: rgba(0,0,0,.6); border-radius: 4px; padding: 0 4px; }
+.scene .row { display: grid; grid-template-columns: 1fr 200px; gap: 8px; }
+@media (max-width: 640px) { .scene .row { grid-template-columns: 1fr; } }
+.scene textarea { min-height: 56px; }
+/* 말하는 영상 · 몽타주 · 쇼츠 목록 */
+.line { display: grid; grid-template-columns: auto 46px 1fr auto; gap: 4px 10px; align-items: center; border: 1px solid var(--line); border-radius: 12px;
+  padding: 8px 10px; margin-bottom: 6px; background: var(--bg); }
+.line > input[type=checkbox] { width: 20px; height: 20px; accent-color: var(--accent); }
+.line .t { color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; line-height: 1.3; }
+.line input[type=text], .line textarea { background: transparent; border-color: transparent; padding: 6px 8px; }
+.line textarea { min-height: 0; height: 36px; resize: none; overflow: hidden; }
+.line input[type=text]:hover, .line textarea:hover { border-color: var(--line); }
+.line.off { opacity: .62; }
+.line.off textarea { text-decoration: line-through; }
+.line .more { grid-column: 3 / -1; font-size: 12px; color: var(--muted); display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.line .btns { display: flex; gap: 4px; }
+.chip { border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 999px; padding: 2px 10px; font: inherit; font-size: 12px; cursor: pointer; }
+.chip:hover { border-color: var(--accent); color: var(--accent); }
+.line.shot { grid-template-columns: 44px 1fr auto; }
+.line.shot img { width: 44px; aspect-ratio: 9/16; object-fit: cover; border-radius: 6px; display: block; background: #000; }
+.line.shot .nums { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.line.shot .nums label { display: flex; align-items: center; gap: 6px; margin: 0; }
+.line.shot .nums input { width: 84px; padding: 5px 8px; }
+.line.pickrow { grid-template-columns: auto 1fr auto; }
+.line.pickrow .more { grid-column: 2 / -1; }
+@media (max-width: 640px) { .line { grid-template-columns: auto 40px 1fr; } .line .btns { grid-column: 3; justify-content: end; }
+  .line.shot { grid-template-columns: 44px 1fr; } .line.shot .btns { grid-column: 2; } .line.pickrow { grid-template-columns: auto 1fr; } }
+.badge { display: inline-block; font-size: 12px; padding: 2px 8px; border-radius: 999px; background: var(--accent-soft);
+  color: var(--accent); font-weight: 700; }
+.bar { height: 10px; background: var(--bg); border-radius: 999px; overflow: hidden; border: 1px solid var(--line); }
+.bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .4s; }
+.log { font: 12px/1.5 ui-monospace, Menlo, Consolas, monospace; color: var(--muted); background: var(--bg);
+  border-radius: 10px; padding: 10px; max-height: 200px; overflow: auto; white-space: pre-wrap; margin-top: 10px; }
+.result { display: grid; grid-template-columns: 300px 1fr; gap: 20px; align-items: start; }
+@media (max-width: 700px) { .result { grid-template-columns: 1fr; } }
+.result video { width: 100%; aspect-ratio: 9/16; background: #000; border-radius: 12px; }
+.dl { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 12px; }
+.err { color: var(--err); font-weight: 600; white-space: pre-wrap; }
+.good { color: var(--ok); font-weight: 700; }
+.range { display: flex; align-items: center; gap: 10px; }
+.range input { flex: 1; accent-color: var(--accent); }
+.range output { min-width: 48px; text-align: right; font-weight: 700; }
+.check { display: flex; align-items: center; gap: 8px; font-weight: 500; color: var(--ink); margin: 0; }
+.check input { width: 18px; height: 18px; accent-color: var(--accent); }
+.between { display: flex; justify-content: space-between; align-items: center; gap: 10px; margin: 16px 0 8px; flex-wrap: wrap; }
+footer { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 16px 32px; }
+</style>
+</head>
+<body>
+<header>
+  <h1><span>릴스 자동</span> 편집기</h1>
+  <p>사진·영상만 올리면 소재를 보고 알아서 편집해요. 만들기 전에 계획을 보고 고칠 수 있어요.</p>
+  <ol class="steps"><li id="st1" class="on">① 올리기</li><li id="st2">② 계획 확인</li><li id="st3">③ 영상 완성</li></ol>
+</header>
+
+<main>
+<!-- STEP 1 -->
+<section id="step1">
+  <div class="card">
+    <h2>1. 사진·영상 올리기</h2>
+    <div id="drop" class="drop" tabindex="0" role="button" aria-label="사진·영상 고르기">
+      <b>여기로 끌어다 놓거나 눌러서 선택</b>
+      <small>JPG · PNG · HEIC · MP4 · MOV — 순서는 화살표로 바꿀 수 있어요</small>
+      <input id="fileInput" type="file" accept="image/*,video/*,.heic,.heif" multiple hidden>
+    </div>
+    <div id="thumbs" class="thumbs"></div>
+  </div>
+
+  <div class="card">
+    <h2>2. 어떻게 편집할까요?</h2>
+    <div class="modes" id="modes">
+      <div><input type="radio" name="mode" id="m-auto" value="auto" checked><label for="m-auto"><b>✨ 알아서</b><small>소재를 보고 방식을 정해요</small></label></div>
+      <div><input type="radio" name="mode" id="m-review" value="review"><label for="m-review"><b>🛍 상품 리뷰</b><small>대본 + AI 음성 + 자막</small></label></div>
+      <div><input type="radio" name="mode" id="m-talk" value="talk"><label for="m-talk"><b>🗣 말하는 영상</b><small>쉼·군말·다시 말한 곳을 덜고 자막</small></label></div>
+      <div><input type="radio" name="mode" id="m-montage" value="montage"><label for="m-montage"><b>🎞 몽타주</b><small>여행·일상·공연·사진 모음</small></label></div>
+      <div><input type="radio" name="mode" id="m-shorts" value="shorts"><label for="m-shorts"><b>✂️ 쇼츠 여러 개</b><small>긴 영상에서 좋은 대목만</small></label></div>
+    </div>
+    <div class="grid" style="margin-top:16px">
+      <div><label for="seconds">길이</label>
+        <select id="seconds"><option value="" selected>알아서</option><option value="15">15초</option><option value="30">30초</option><option value="45">45초</option><option value="60">60초</option></select></div>
+      <div data-for="talk montage auto"><label for="wantTitle">화면 위 제목 (선택)</label><input id="wantTitle" type="text" placeholder="비우면 알아서 정해요"></div>
+      <div data-for="talk shorts auto"><label for="words">영상에서 말하는 이름·상품명 (선택)</label><input id="words" type="text" placeholder="예) 김하나, 진주상회">
+        <p class="hint">적어 두면 자막에 이 표기 그대로 나와요.</p></div>
+      <div data-for="shorts"><label for="count">쇼츠 개수</label><input id="count" type="number" min="1" max="20" value="5"></div>
+      <div><label for="bgm1">배경음악 (선택, 저작권 OK 음원만)</label><input id="bgm1" type="file" accept="audio/*">
+        <p class="hint" data-for="montage auto">몽타주는 컷을 음악 박자에 맞춰요.</p></div>
+    </div>
+  </div>
+
+  <div class="card" data-for="review auto">
+    <details id="infoBox">
+      <summary>3. 상품 리뷰 정보 <span class="hint" id="infoHint">(적으면 대본 + AI 음성 리뷰로 만들어요)</span></summary>
+      <div class="grid">
+        <div><label for="name">상품 / 메뉴 이름</label><input id="name" type="text" placeholder="예) 치즈 돈까스"></div>
+        <div><label for="price">가격 (선택)</label><input id="price" type="text" placeholder="예) 12,900원"></div>
+        <div class="full"><span class="label">종류</span>
+          <div class="seg" id="category">
+            <input type="radio" name="cat" id="c-food" value="food" checked><label for="c-food">🍜 음식</label>
+            <input type="radio" name="cat" id="c-product" value="product"><label for="c-product">📦 제품</label>
+            <input type="radio" name="cat" id="c-goods" value="goods"><label for="c-goods">🧸 굿즈</label>
+            <input type="radio" name="cat" id="c-etc" value="etc"><label for="c-etc">기타</label>
+          </div>
+        </div>
+        <div><label for="pros">좋았던 점 (한 줄에 하나)</label><textarea id="pros" placeholder="겉은 바삭하고 속은 촉촉해요&#10;치즈가 쭉 늘어나요"></textarea></div>
+        <div><label for="cons">아쉬운 점 (선택)</label><textarea id="cons" placeholder="소스가 조금 짜요"></textarea></div>
+        <div><label for="rating">별점</label><select id="rating"><option value="">선택 안 함</option></select></div>
+        <div><label for="verdict">한줄평</label><input id="verdict" type="text" placeholder="예) 재방문 의사 100%"></div>
+        <div class="full"><span class="label">말투</span>
+          <div class="seg">
+            <input type="radio" name="tone" id="t-friendly" value="friendly" checked><label for="t-friendly">친근하게</label>
+            <input type="radio" name="tone" id="t-honest" value="honest"><label for="t-honest">솔직담백</label>
+            <input type="radio" name="tone" id="t-energetic" value="energetic"><label for="t-energetic">텐션 업</label>
+          </div>
+        </div>
+        <div class="full"><label class="check"><input id="sponsored" type="checkbox"> 협찬·광고 리뷰예요 (#광고 표기)</label></div>
+        <div class="full"><label for="notes">Claude 에게 추가로 알려줄 내용 (선택)</label>
+          <input id="notes" type="text" placeholder="예) 성수동 ○○식당, 웨이팅 30분, 점심 특선"></div>
+        <div class="full"><span class="label">대본</span>
+          <div class="seg" id="scriptMode">
+            <input type="radio" name="sm" id="sm-auto" value="auto" checked><label for="sm-auto">✨ 자동 (Claude가 소재를 보고 작성)</label>
+            <input type="radio" name="sm" id="sm-template" value="template"><label for="sm-template">📋 입력한 정보로 템플릿</label>
+            <input type="radio" name="sm" id="sm-manual" value="manual"><label for="sm-manual">✍️ 직접 쓰기</label>
+          </div>
+          <p class="hint">자동은 ANTHROPIC_API_KEY 가 있을 때 사진과 영상 장면을 Claude 에게 보내 대본을 씁니다. 키가 없으면 템플릿으로 바뀌어요.</p>
+          <div id="manualBox" class="hidden" style="margin-top:10px">
+            <label for="manual">대본</label>
+            <textarea id="manual" rows="7" placeholder="# 치즈 돈까스 솔직 후기   ← 첫 줄 #은 상단 제목&#10;[1] 성수동에서 제일 핫한 돈까스, 먹어봤습니다!&#10;[2] 겉은 바삭, 속은 촉촉해요 | 겉바속촉&#10;[3,4] 치즈가 이렇게 늘어나요!&#10;저장해 두고 꼭 가보세요!"></textarea>
+            <p class="hint">한 줄 = 한 장면 · <b>[번호]</b> 보여줄 사진/영상 (생략하면 순서대로) · <b>| 문구</b> 화면 강조 문구</p>
+          </div>
+        </div>
+      </div>
+    </details>
+  </div>
+
+  <button id="makePlan" class="primary">편집 계획 세우기 →</button>
+  <p id="err1" class="err" role="alert"></p>
+</section>
+
+<!-- STEP 2 -->
+<section id="step2" class="hidden">
+  <div class="card">
+    <h2><span id="planName"></span> <span id="scriptSource" class="badge hidden"></span></h2>
+    <div id="titleBox"><label for="title">화면 위 제목 (비우면 안 넣어요)</label><input id="title" type="text"></div>
+    <div class="between"><b id="listName"></b><span class="hint" id="estimate"></span></div>
+    <div id="scenes"></div>
+    <button class="ghost" id="addScene" data-in="review">+ 장면 추가</button>
+    <div id="extra"></div>
+  </div>
+
+  <div class="card">
+    <h2>영상 설정</h2>
+    <div class="grid">
+      <div class="full" data-in="review"><span class="label">AI 목소리</span>
+        <div class="seg">
+          <input type="radio" name="voice" id="v-female" value="female" checked><label for="v-female">여성 (선희)</label>
+          <input type="radio" name="voice" id="v-male" value="male"><label for="v-male">남성 (인준)</label>
+          <input type="radio" name="voice" id="v-male2" value="male2"><label for="v-male2">남성 (현수)</label>
+        </div></div>
+      <div data-in="review"><label for="rate">말 속도</label>
+        <div class="range"><input id="rate" type="range" min="-20" max="40" step="5" value="10"><output id="rateOut">+10%</output></div></div>
+      <div data-in="review"><label for="origAudio">원본 영상 소리</label>
+        <div class="range"><input id="origAudio" type="range" min="0" max="100" step="5" value="0"><output id="origOut">끔</output></div></div>
+      <div class="full" data-in="talk shorts"><span class="label">말 사이 쉼</span>
+        <div class="seg">
+          <input type="radio" name="pace" id="p-calm" value="calm"><label for="p-calm">여유 있게</label>
+          <input type="radio" name="pace" id="p-natural" value="natural" checked><label for="p-natural">자연스럽게</label>
+          <input type="radio" name="pace" id="p-fast" value="fast"><label for="p-fast">빠르게</label>
+          <input type="radio" name="pace" id="p-none" value="none"><label for="p-none">원본 그대로</label>
+        </div></div>
+      <div class="full" data-in="montage"><span class="label">컷을 무엇에 맞출까요?</span>
+        <div class="seg">
+          <input type="radio" name="style" id="y-auto" value="auto" checked><label for="y-auto">알아서</label>
+          <input type="radio" name="style" id="y-beat" value="beat"><label for="y-beat">음악 박자</label>
+          <input type="radio" name="style" id="y-live" value="live"><label for="y-live">노래·공연 소리</label>
+          <input type="radio" name="style" id="y-natural" value="natural"><label for="y-natural">현장음 (차분하게)</label>
+        </div></div>
+      <div class="full" data-in="montage"><label class="check"><input id="sound" type="checkbox" checked> 현장 소리 살리기 (이름·아이 목소리가 들리면 끄세요)</label></div>
+      <div class="full"><span class="label">화면 채우기</span>
+        <div class="seg">
+          <input type="radio" name="frame" id="f-auto" value="auto" checked><label for="f-auto">자동</label>
+          <input type="radio" name="frame" id="f-fill" value="fill"><label for="f-fill">꽉 채우기</label>
+          <input type="radio" name="frame" id="f-fit" value="fit"><label for="f-fit">전체 보이기 (블러 배경)</label>
+        </div></div>
+      <div class="full" data-in="review"><span class="label">장면 전환</span>
+        <div class="seg">
+          <input type="radio" name="tr" id="tr-mix" value="mix" checked><label for="tr-mix">알아서</label>
+          <input type="radio" name="tr" id="tr-fade" value="fade"><label for="tr-fade">페이드</label>
+          <input type="radio" name="tr" id="tr-slide" value="slide"><label for="tr-slide">슬라이드</label>
+          <input type="radio" name="tr" id="tr-none" value="none"><label for="tr-none">컷</label>
+        </div></div>
+      <div class="full" data-in="review talk shorts"><span class="label">자막</span>
+        <div class="seg">
+          <input type="radio" name="subs" id="s-hl" value="highlight" checked><label for="s-hl">읽는 단어 노랗게</label>
+          <input type="radio" name="subs" id="s-plain" value="plain"><label for="s-plain">기본</label>
+          <input type="radio" name="subs" id="s-off" value="off"><label for="s-off">없음</label>
+        </div></div>
+      <div><label for="bgm2">배경음악 <span id="bgmNow"></span></label><input id="bgm2" type="file" accept="audio/*"></div>
+      <div><label for="bgmVol">배경음악 크기</label>
+        <div class="range"><input id="bgmVol" type="range" min="5" max="50" step="1" value="18"><output id="bgmOut">18%</output></div></div>
+      <div class="full" data-in="review"><label for="voices">내 목소리 / 다른 AI 음성 파일 (선택)</label>
+        <input id="voices" type="file" accept="audio/*" multiple>
+        <p class="hint">장면마다 하나씩, 파일 이름에 장면 번호를 넣어 주세요 (01.mp3, 02.mp3 …). 넣은 장면은 위 AI 목소리 대신 이 파일을 쓰고, 앞뒤 무음은 자동으로 잘라요.
+          Claude 에게 "Higgsfield 로 한국어 음성 만들어 줘"라고 하면 <a id="narrLink" target="_blank" rel="noopener">장면별 대사(narration.json)</a>로 파일을 만들어 줍니다.</p></div>
+      <div class="full" data-in="review shorts"><label class="check"><input id="showTitle" type="checkbox" checked> 화면 위 제목 계속 보이기</label></div>
+      <div class="full"><span class="label">화면 비율</span>
+        <div class="seg">
+          <input type="radio" name="aspect" id="a-v" value="9:16" checked><label for="a-v">세로 9:16 (릴스·쇼츠)</label>
+          <input type="radio" name="aspect" id="a-h" value="16:9"><label for="a-h">가로 16:9 (유튜브)</label>
+          <input type="radio" name="aspect" id="a-b" value="both"><label for="a-b">둘 다</label>
+        </div></div>
+      <div class="full"><span class="label">색감 (시리즈 통일)</span>
+        <div class="seg">
+          <input type="radio" name="look" id="l-none" value="none" checked><label for="l-none">원본</label>
+          <input type="radio" name="look" id="l-natural" value="natural"><label for="l-natural">자연</label>
+          <input type="radio" name="look" id="l-warm" value="warm"><label for="l-warm">따뜻</label>
+          <input type="radio" name="look" id="l-cool" value="cool"><label for="l-cool">차갑</label>
+          <input type="radio" name="look" id="l-vivid" value="vivid"><label for="l-vivid">선명</label>
+          <input type="radio" name="look" id="l-film" value="film"><label for="l-film">필름</label>
+        </div></div>
+      <div><label for="watermark">워터마크 (선택)</label><input id="watermark" type="text" placeholder="예) @my_review"></div>
+      <div style="display:flex;flex-direction:column;justify-content:end;gap:6px">
+        <label class="check" data-in="review talk montage"><input id="outro" type="checkbox"> 엔딩 카드 (저장하고 팔로우)</label>
+        <label class="check"><input id="draft" type="checkbox"> 빠른 미리보기 (절반 크기 초안)</label></div>
+    </div>
+  </div>
+
+  <div class="card" data-in="review talk montage">
+    <h2>게시글 문구</h2>
+    <label for="post">본문</label><textarea id="post" rows="5"></textarea>
+    <label for="tags" style="margin-top:10px">해시태그</label><input id="tags" type="text">
+  </div>
+
+  <div style="display:flex;gap:10px">
+    <button class="ghost" id="back1" style="flex:0 0 auto">← 처음으로</button>
+    <button id="render" class="primary">🎬 영상 만들기</button>
+  </div>
+  <p id="err2" class="err" role="alert"></p>
+</section>
+
+<!-- 진행 -->
+<section id="progress" class="hidden">
+  <div class="card">
+    <h2 id="progTitle">작업 중…</h2>
+    <div class="bar" role="progressbar" aria-labelledby="progTitle" aria-valuemin="0" aria-valuemax="100" id="bar"><i id="barFill"></i></div>
+    <p id="progMsg" class="hint" aria-live="polite"></p>
+    <div id="log" class="log"></div>
+  </div>
+</section>
+
+<!-- STEP 3 -->
+<section id="step3" class="hidden">
+  <div id="clips"></div>
+  <div class="card">
+    <label for="caption">게시글 문구 (복사해서 붙여넣기)</label>
+    <textarea id="caption" rows="8"></textarea>
+    <div class="dl" style="margin-top:10px">
+      <button class="ghost" id="copy">📋 복사</button>
+      <button class="ghost" id="reedit">✏️ 고쳐서 다시 만들기</button>
+      <button class="ghost" id="newOne">새 영상</button>
+      <a class="ghost" id="dlReport" target="_blank" rel="noopener">편집 리포트</a>
+      <a class="ghost" id="dlPublish" title="Claude 에게 Metricool 예약을 부탁할 때 쓰는 정보">업로드 정보</a>
+    </div>
+    <p id="ttsWarn" class="hint"></p>
+  </div>
+</section>
+</main>
+<footer>내 컴퓨터에서만 실행돼요 · 음성: Microsoft Edge 신경망 TTS · 리뷰 대본: Claude</footer>
+
+<script>
+const $ = (s) => document.querySelector(s), $$ = (s) => [...document.querySelectorAll(s)];
+const state = { files: [], jobId: null, media: [], mode: '', script: null, plan: null, touched: {}, hadBgm: false, hadVoices: false, poll: null };
+
+for (let r = 5; r >= 0.5; r -= 0.5) $('#rating').insertAdjacentHTML('beforeend', `<option value="${r}">${'★'.repeat(Math.floor(r))}${r % 1 ? '½' : ''} ${r}</option>`);
+
+function radio(name) { const el = document.querySelector(`input[name="${name}"]:checked`); return el ? el.value : null; }
+function setRadio(name, value) { const el = document.querySelector(`input[name="${name}"][value="${value}"]`); if (el) el.checked = true; }
+function esc(s) { return String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function clock(t) { t = Math.max(0, +t || 0); return `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`; }
+function swap(a, i, j) { if (j < 0 || j >= a.length) return false; [a[i], a[j]] = [a[j], a[i]]; return true; }
+function step(n) {
+  ['step1', 'step2', 'step3', 'progress'].forEach(id => $('#' + id).classList.add('hidden'));
+  $(n === 'progress' ? '#progress' : '#step' + n).classList.remove('hidden');
+  [1, 2, 3].forEach(i => $('#st' + i).classList.toggle('on', i === (n === 'progress' ? (state.mode ? 3 : 2) : n)));
+  if (n === 2) grow();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+
+// ---------- 1. 파일
+const drop = $('#drop'), input = $('#fileInput');
+drop.addEventListener('click', () => input.click());
+drop.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
+['dragenter', 'dragover'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => addFiles(e.dataTransfer.files));
+input.addEventListener('click', e => e.stopPropagation());
+input.addEventListener('change', () => { addFiles(input.files); input.value = ''; });
+
+function addFiles(list) {
+  for (const f of list) {
+    const isVideo = f.type.startsWith('video') || /\.(mp4|mov|m4v|webm|avi|mkv|3gp)$/i.test(f.name);
+    const isImage = f.type.startsWith('image') || /\.(heic|heif|jpe?g|png|webp|gif|bmp)$/i.test(f.name);
+    if (!isVideo && !isImage) continue;
+    state.files.push({ file: f, url: URL.createObjectURL(f), kind: isVideo ? 'video' : 'image' });
+  }
+  renderThumbs();
+}
+function renderThumbs() {
+  $('#thumbs').innerHTML = state.files.map((it, i) => {
+    // 브라우저가 못 여는 형식(HEIC 사진, 일부 휴대폰 영상)은 그림 대신 파일 이름이 보인다. 편집에는 문제없다
+    const name = `<div class="ph"><b>${it.kind === 'video' ? '🎬' : '🖼'}</b>${esc(it.file.name)}</div>`;
+    const body = name + (it.kind === 'video' ? `<video src="${it.url}#t=0.5" muted preload="metadata"></video>`
+      : /\.(heic|heif)$/i.test(it.file.name) ? '' : `<img src="${it.url}" alt="">`);
+    return `<div class="thumb">${body}<span class="no">${i + 1}</span><span class="kind">${it.kind === 'video' ? '영상' : '사진'}</span>
+      <div class="tools"><button data-a="l" data-i="${i}" aria-label="${i + 1}번 앞으로">←</button><button data-a="x" data-i="${i}" aria-label="${i + 1}번 빼기">×</button><button data-a="r" data-i="${i}" aria-label="${i + 1}번 뒤로">→</button></div></div>`;
+  }).join('');
+}
+$('#thumbs').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const i = +b.dataset.i, f = state.files;
+  if (b.dataset.a === 'x') { URL.revokeObjectURL(f[i].url); f.splice(i, 1); }
+  if (b.dataset.a === 'l') swap(f, i, i - 1);
+  if (b.dataset.a === 'r') swap(f, i, i + 1);
+  renderThumbs();
+});
+$$('input[name="sm"]').forEach(r => r.addEventListener('change', () => $('#manualBox').classList.toggle('hidden', radio('sm') !== 'manual')));
+function showFor() {                                     // 고른 방식에 필요한 칸만 보여 준다
+  const m = radio('mode');
+  $$('[data-for]').forEach(el => el.classList.toggle('hidden', !el.dataset.for.split(' ').includes(m)));
+  if (m === 'review') $('#infoBox').open = true;
+  $('#infoHint').classList.toggle('hidden', m === 'review');
+}
+$$('input[name="mode"]').forEach(r => r.addEventListener('change', showFor));
+showFor();
+
+$('#makePlan').addEventListener('click', async () => {
+  const fail = (m) => { $('#err1').textContent = m; };
+  fail('');
+  if (!state.files.length) return fail('사진이나 영상을 먼저 올려 주세요.');
+  const mode = radio('mode'), asReview = mode === 'review' || mode === 'auto', sm = radio('sm'), secs = +$('#seconds').value || 0;
+  const manual = asReview && sm === 'manual' ? $('#manual').value.trim() : '';
+  if (mode === 'review' && sm === 'manual' && !manual) return fail('대본을 입력해 주세요.');
+  const info = asReview ? {
+    name: $('#name').value, category: radio('cat'), price: $('#price').value, rating: $('#rating').value,
+    pros: $('#pros').value, cons: $('#cons').value, verdict: $('#verdict').value, tone: radio('tone'),
+    notes: $('#notes').value, sponsored: $('#sponsored').checked, target_seconds: secs || 30,
+  } : {};
+  const fd = new FormData();
+  state.files.forEach(it => fd.append('media', it.file, it.file.name));
+  fd.append('info', JSON.stringify(info));
+  fd.append('options', JSON.stringify({ mode, script_mode: sm === 'manual' ? 'template' : sm, fit_seconds: secs, count: $('#count').value, words: $('#words').value.trim(),
+    title: ['talk', 'montage', 'auto'].includes(mode) ? $('#wantTitle').value.trim() : '' }));
+  fd.append('manual_script', manual);
+  const bgm = $('#bgm1').files[0];
+  if (bgm) fd.append('bgm', bgm, bgm.name);
+  state.hadBgm = !!bgm; state.bgmName = bgm ? bgm.name : ''; state.hadVoices = false;
+  $('#makePlan').disabled = true;
+  state.mode = ''; state.script = state.plan = null;
+  showProgress('파일 올리는 중…', 0.01, []);
+  try {
+    const res = await fetch('/api/jobs', { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    state.jobId = data.id;
+    watch(job => job.status === 'ready', job => { loadPlan(job); step(2); });
+  } catch (err) { step(1); fail('오류: ' + err.message); }
+  finally { $('#makePlan').disabled = false; }
+});
+
+// ---------- 진행 상황
+function setBar(p) { $('#barFill').style.width = Math.round(p * 100) + '%'; $('#bar').setAttribute('aria-valuenow', Math.round(p * 100)); }
+function showProgress(title, p, logs) {
+  step('progress');
+  $('#progTitle').textContent = title; $('#progMsg').textContent = ''; setBar(p);
+  $('#log').textContent = (logs || []).join('\n');
+}
+function watch(isDone, onDone) {
+  clearInterval(state.poll);
+  state.poll = setInterval(async () => {
+    try {
+      const job = await (await fetch(`/api/jobs/${state.jobId}`)).json();
+      $('#progTitle').textContent = job.status === 'rendering' ? '영상 만드는 중…' : '소재를 보고 계획 세우는 중…';
+      setBar(job.progress);
+      $('#progMsg').textContent = job.message;
+      const log = $('#log'); log.textContent = job.logs.join('\n'); log.scrollTop = log.scrollHeight;
+      if (job.status === 'error') {
+        clearInterval(state.poll);
+        const back = state.mode ? 2 : 1; step(back);
+        $('#err' + back).textContent = '오류: ' + job.error;
+      } else if (isDone(job)) { clearInterval(state.poll); onDone(job); }
+    } catch (e) { /* 서버 재시작 등 - 다음 폴링에서 재시도 */ }
+  }, 1000);
+}
+
+// ---------- 2. 계획 확인
+const LIST = { review: '장면', talk: '문장', montage: '컷', shorts: '후보' };
+const NAME = { review: '대본 확인·수정', talk: '남길 말 고르기', montage: '컷 순서 확인', shorts: '만들 쇼츠 고르기' };
+function loadPlan(job) {
+  state.media = job.media; state.mode = job.mode; state.script = job.script; state.plan = job.plan; state.touched = {};
+  const d = job.mode === 'review' ? job.script : job.plan;
+  $$('[data-in]').forEach(el => el.classList.toggle('hidden', !el.dataset.in.split(' ').includes(job.mode)));
+  $('#planName').textContent = NAME[job.mode];
+  $('#titleBox').classList.toggle('hidden', job.mode === 'shorts');
+  $('#title').value = d.title || '';
+  $('#post').value = d.post_caption || '';
+  $('#tags').value = (d.hashtags || []).join(' ');
+  $('#narrLink').href = `/api/jobs/${state.jobId}/file/narration.json`;
+  const src = $('#scriptSource');
+  src.classList.toggle('hidden', job.mode !== 'review');
+  if (job.mode === 'review') src.textContent = { claude: 'Claude 작성', template: '템플릿', manual: '직접 입력', edited: '수정됨' }[d.source] || d.source;
+  if (job.mode === 'talk') setRadio('pace', d.pace);
+  $('#bgmNow').textContent = state.hadBgm ? `(지금: ${state.bgmName || '넣은 음악'} — 바꾸려면 선택)` : '(선택, 저작권 OK 음원만)';
+  draw();
+}
+// 그 컷이 실제로 쓰는 순간의 그림
+const moment = (m, from, length) => m.kind === 'video' ? `/api/jobs/${state.jobId}/frame/${m.index}?t=${((+from || 0) + (+length || 0) / 2).toFixed(1)}` : m.thumb || '';
+const byFile = (name) => state.media.find(m => m.file === name) || { index: 0, name, thumb: '' };
+function draw() { ({ review: drawScenes, talk: drawTalk, montage: drawShots, shorts: drawPicks })[state.mode](); }
+function grow() { $$('.line textarea').forEach(t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }); }   // 긴 문장도 다 보이게
+window.addEventListener('resize', grow);
+function arrows() { return `<div class="btns"><button class="ghost mini" data-a="up" aria-label="위로">↑</button><button class="ghost mini" data-a="down" aria-label="아래로">↓</button></div>`; }
+
+function drawScenes() {
+  const sc = state.script.scenes;
+  $('#listName').textContent = `${LIST.review} ${sc.length}개`;
+  $('#extra').innerHTML = '';
+  $('#scenes').innerHTML = sc.map((s, i) => `
+    <div class="scene" data-i="${i}">
+      <div class="scene-head"><span class="num">#${i + 1}</span><span class="sp"></span>
+        <button class="ghost mini" data-a="up" aria-label="위로">↑</button><button class="ghost mini" data-a="down" aria-label="아래로">↓</button><button class="ghost mini" data-a="del">삭제</button></div>
+      <div class="picker">${state.media.map(m => `<button type="button" class="pick ${s.media.includes(m.index) ? 'on' : ''}" data-m="${m.index}" title="${esc(m.name)}" aria-pressed="${s.media.includes(m.index)}">
+        ${m.thumb ? `<img src="${m.thumb}" alt="">` : ''}<span>${m.index + 1}${m.kind === 'video' ? '▶' : ''}</span></button>`).join('')}</div>
+      <div class="row">
+        <textarea data-f="narration" aria-label="${i + 1}번 장면 대사" placeholder="AI 가 읽을 대사">${esc(s.narration)}</textarea>
+        <input type="text" data-f="emphasis" aria-label="${i + 1}번 장면 강조 문구" placeholder="화면 강조 문구 (선택)" value="${esc(s.emphasis)}">
+      </div>
+    </div>`).join('');
+  estimate();
+}
+function drawTalk() {
+  const rows = state.plan.sentences, many = new Set(rows.map(r => r.clip)).size > 1;
+  $('#listName').textContent = `문장 ${rows.filter(r => r.keep).length}개를 남겼어요 (전체 ${rows.length}개)`;
+  $('#scenes').innerHTML = rows.map((r, i) => `
+    <div class="line ${r.keep ? '' : 'off'}" data-i="${i}">
+      <input type="checkbox" data-f="keep" ${r.keep ? 'checked' : ''} aria-label="${i + 1}번 문장 넣기">
+      <span class="t">${many ? byFile(r.clip).index + 1 + '번<br>' : ''}${clock(String(r.time).split('~')[0])}</span>
+      <textarea rows="1" data-f="text" aria-label="${i + 1}번 문장">${esc(r.text)}</textarea>
+      ${arrows()}
+      ${r.why || (r.cut || []).length ? `<div class="more">${r.why && !r.keep ? esc(r.why) : ''}${(r.cut || []).map((w, k) =>
+        `<button class="chip" data-a="uncut" data-k="${k}" title="눌러서 되살리기">뺀 말 ‘${esc(w)}’ ↩</button>`).join('')}</div>` : ''}
+    </div>`).join('');
+  const b = state.plan.broll || [];
+  $('#extra').innerHTML = b.length ? `<div class="between"><b>말 위에 얹은 설명 화면</b></div>` + b.map((x, i) => {
+    const s = rows.find(r => r.id === x.over);
+    return `<div class="line shot" data-b="${i}"><img src="${moment(byFile(x.clip), x.from, x.length)}" alt="" loading="lazy"><span>${esc(byFile(x.clip).name)} · ${x.length}초<br>
+      <span class="t">“${esc((s ? s.text : '').slice(0, 30))}” 위</span></span><div class="btns"><button class="ghost mini" data-a="nob">빼기</button></div></div>`; }).join('')
+    : '<p class="hint">글자를 고치면 자막이 바뀌고, 낱말을 지우면 그 말이 영상에서도 잘려요.</p>';
+  estimate(); grow();
+}
+function drawShots() {
+  const rows = state.plan.shots;
+  $('#listName').textContent = `컷 ${rows.length}개`;
+  $('#scenes').innerHTML = rows.map((r, i) => {
+    const m = byFile(r.clip);
+    return `<div class="line shot" data-i="${i}"><img src="${moment(m, r.from, r.length)}" alt="" loading="lazy">
+      <div><div>${i + 1}. ${esc(m.name)} <span class="t">${esc(r.why || '')}</span></div>
+        <div class="nums">${'from' in r ? `<label>시작 <input type="number" step="0.1" min="0" max="${m.duration || ''}" data-f="from" value="${r.from}"> 초</label>` : ''}
+        <label>길이 <input type="number" step="0.1" min="0.3" data-f="length" value="${r.length}"> 초</label></div></div>
+      <div class="btns"><button class="ghost mini" data-a="up" aria-label="위로">↑</button><button class="ghost mini" data-a="down" aria-label="아래로">↓</button><button class="ghost mini" data-a="del">빼기</button></div></div>`;
+  }).join('');
+  const left = state.plan.unused || [];
+  $('#extra').innerHTML = left.length ? `<div class="between"><b>쓰지 않은 소재</b></div><div class="more" style="display:flex;flex-wrap:wrap;gap:6px">` +
+    left.map((u, i) => `<button class="chip" data-a="use" data-u="${i}">+ ${esc(byFile(u.clip).name)} <span class="t">(${esc(u.why || '')})</span></button>`).join('') + '</div>' : '';
+  estimate();
+}
+function drawPicks() {
+  const rows = state.plan.picks;
+  $('#listName').textContent = `후보 ${rows.length}개 가운데 ${rows.filter(r => r.use).length}개를 만들어요`;
+  $('#extra').innerHTML = '';
+  $('#scenes').innerHTML = rows.map((r, i) => `
+    <div class="line pickrow ${r.use ? '' : 'off'}" data-i="${i}">
+      <input type="checkbox" data-f="use" ${r.use ? 'checked' : ''} aria-label="${i + 1}번 후보 만들기">
+      <input type="text" data-f="title" value="${esc(r.title)}" placeholder="제목 (비우면 알아서)" aria-label="${i + 1}번 후보 제목" style="text-decoration:none">
+      <span class="t">${clock(r.start)}~${clock(r.end)} → ${Math.round(r.seconds)}초</span>
+      ${r.text ? `<div class="more">${esc(r.text.slice(0, 120))}${r.text.length > 120 ? '…' : ''}</div>` : ''}
+    </div>`).join('');
+  estimate();
+}
+function rowsNow() { return state.mode === 'review' ? state.script.scenes : state.mode === 'talk' ? state.plan.sentences : state.mode === 'montage' ? state.plan.shots : state.plan.picks; }
+
+$('#scenes').addEventListener('input', e => {
+  const box = e.target.closest('[data-i]'), f = e.target.dataset.f; if (!box || !f) return;
+  const r = rowsNow()[+box.dataset.i];
+  if (e.target.type === 'checkbox') { r[f] = e.target.checked; state.touched.list = true; draw(); $(`#scenes [data-i="${box.dataset.i}"] input[type=checkbox]`).focus(); return; }
+  r[f] = e.target.type === 'number' ? +e.target.value : e.target.value;
+  if (f === 'narration') r.speak = '';                   // 대사를 고치면 예전에 정한 '읽는 소리'는 버린다
+  state.touched.list = true; estimate();
+  if (e.target.tagName === 'TEXTAREA' && state.mode === 'talk') grow();
+});
+$('#scenes').addEventListener('change', e => { if (e.target.type === 'number') draw(); });     // 시작·길이를 바꾸면 미리보기도 새로
+$('#scenes').addEventListener('click', e => {
+  const box = e.target.closest('[data-i]'), rows = rowsNow(); if (!box) return;
+  const i = +box.dataset.i, pick = e.target.closest('.pick'), btn = e.target.closest('[data-a]');
+  if (pick) {
+    const m = +pick.dataset.m, arr = rows[i].media, at = arr.indexOf(m);
+    if (at >= 0) { if (arr.length > 1) arr.splice(at, 1); } else if (arr.length < 3) arr.push(m);
+    draw(); return;
+  }
+  if (!btn) return;
+  const a = btn.dataset.a;
+  if (a === 'up') swap(rows, i, i - 1);
+  else if (a === 'down') swap(rows, i, i + 1);
+  else if (a === 'del' && rows.length > 1) rows.splice(i, 1);
+  else if (a === 'uncut') rows[i].cut.splice(+btn.dataset.k, 1);
+  else return;
+  state.touched.list = true; draw();
+});
+$('#extra').addEventListener('click', e => {
+  const b = e.target.closest('[data-a]'); if (!b) return;
+  if (b.dataset.a === 'nob') { state.plan.broll.splice(+b.closest('[data-b]').dataset.b, 1); state.touched.broll = true; }
+  if (b.dataset.a === 'use') { const u = state.plan.unused.splice(+b.dataset.u, 1)[0], m = byFile(u.clip);
+    state.plan.shots.push({ clip: u.clip, ...(m.kind === 'video' ? { from: 0 } : {}), length: u.length || 2, why: '직접 넣음' }); state.touched.list = true; }
+  draw();
+});
+$('#addScene').addEventListener('click', () => {
+  state.script.scenes.push({ narration: '', emphasis: '', media: [state.script.scenes.length % Math.max(1, state.media.length)] });
+  draw();
+});
+function estimate() {
+  let t = 0;
+  if (state.mode === 'review') {                         // 실제 음성에서 잰 값: +10% 속도에서 쉼까지 합쳐 1초에 약 5.3음절
+    const per = 5.3 * (1 + +$('#rate').value / 100) / 1.1;
+    for (const s of state.script.scenes) t += (s.speak || s.narration || '').replace(/[^\p{L}\p{N}]/gu, '').length / per;
+    t += 0.7;
+  } else if (state.mode === 'talk') for (const r of state.plan.sentences) { if (r.keep) { const [a, b] = String(r.time).split('~').map(Number); t += b - a + 0.2; } }
+  else if (state.mode === 'montage') t = state.plan.shots.reduce((n, r) => n + (+r.length || 0), 0);
+  else if (state.mode === 'shorts') t = state.plan.picks.reduce((n, r) => n + (r.use ? r.seconds : 0), 0);
+  $('#estimate').textContent = `약 ${Math.round(t)}초`;
+}
+$('#rate').addEventListener('input', () => { const v = +$('#rate').value; $('#rateOut').textContent = (v >= 0 ? '+' : '') + v + '%'; if (state.mode) estimate(); });
+$('#origAudio').addEventListener('input', () => { const v = +$('#origAudio').value; $('#origOut').textContent = v ? v + '%' : '끔'; });
+$('#bgmVol').addEventListener('input', () => { $('#bgmOut').textContent = $('#bgmVol').value + '%'; });
+$('#back1').addEventListener('click', () => step(1));
+
+$('#render').addEventListener('click', async () => {
+  const fail = (m) => { $('#err2').textContent = m; };
+  fail('');
+  const mode = state.mode, words = { title: $('#title').value.trim(), post_caption: $('#post').value, hashtags: $('#tags').value.split(/\s+/).filter(Boolean) };
+  const payload = { keep_bgm: state.hadBgm };
+  if (mode === 'review') {
+    const scenes = state.script.scenes.filter(s => (s.narration || '').trim());
+    if (!scenes.length) return fail('대사가 있는 장면이 하나 이상 필요해요.');
+    payload.script = { ...words, scenes, source: 'edited' };
+  } else if (mode === 'talk') {
+    if (!state.plan.sentences.some(r => r.keep)) return fail('남길 문장을 하나 이상 골라 주세요.');
+    payload.plan = { mode, ...words, pace: radio('pace'), sentences: state.plan.sentences, ...(state.touched.broll ? { broll: state.plan.broll } : {}) };
+  } else if (mode === 'montage') {                       // 컷을 손대지 않았으면 바뀐 설정에 맞춰 컷도 다시 정한다
+    payload.plan = { mode, ...words, ...(state.touched.list ? { shots: state.plan.shots } : {}) };
+  } else {
+    if (!state.plan.picks.some(r => r.use)) return fail('만들 쇼츠를 하나 이상 골라 주세요.');
+    payload.plan = { mode, picks: state.plan.picks };
+  }
+  payload.options = {
+    voice: radio('voice'), rate: +$('#rate').value, frame_mode: radio('frame'), transition: radio('tr'), pace: radio('pace'), style: radio('style'),
+    sound: $('#sound').checked ? 'auto' : 'off', subtitle_style: radio('subs'), show_title: $('#showTitle').checked,
+    original_audio: +$('#origAudio').value / 100, bgm_volume: +$('#bgmVol').value / 100, aspect: radio('aspect'), look: radio('look'),
+    watermark: $('#watermark').value.trim(), outro: $('#outro').checked ? 'on' : 'off', quality: $('#draft').checked ? 'draft' : 'final',
+  };
+  const fd = new FormData(), bgm = $('#bgm2').files[0], voices = [...$('#voices').files];
+  if (bgm) { fd.append('bgm', bgm, bgm.name); state.hadBgm = true; state.bgmName = bgm.name; }
+  voices.forEach(f => fd.append('voices', f, f.name));
+  if (voices.length) state.hadVoices = true;
+  payload.keep_voices = !voices.length && state.hadVoices;
+  fd.append('payload', JSON.stringify(payload));
+  $('#render').disabled = true;
+  showProgress('영상 만드는 중…', 0.15, []);
+  try {
+    const res = await fetch(`/api/jobs/${state.jobId}/render`, { method: 'POST', body: fd });
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error || res.statusText);
+    watch(job => job.status === 'done', showResult);
+  } catch (err) { step(2); fail('오류: ' + err.message); }
+  finally { $('#render').disabled = false; }
+});
+
+// ---------- 3. 결과
+function showResult(job) {
+  const o = job.outputs, base = `/api/jobs/${state.jobId}/file/`, t = Date.now();
+  const link = (f, label, cls = 'ghost', style = '') => f ? `<a class="${cls}" style="${style}" href="${base}${f}?dl=1">${label}</a>` : '';
+  loadPlan(job);                                         // 다시 고칠 때는 방금 만든 계획에서 시작한다
+  $('#clips').innerHTML = o.clips.map((c, i) => {
+    const main = c.layouts['9:16'] || Object.values(c.layouts)[0], wide = c.layouts['16:9'], flat = main === wide;
+    return `<div class="card"><h2>${o.clips.length > 1 ? `${i + 1}. ` : ''}${esc(c.title || '완성!')} <span class="badge">${c.duration}초 · ${main.size}</span></h2>
+      <div class="result"><video controls playsinline preload="metadata" poster="${base}${main.cover}?t=${t}" src="${base}${main.video}?t=${t}" style="aspect-ratio:${flat ? '16/9' : '9/16'}"></video>
+      <div><div class="dl">${link(main.video, '⬇ MP4 받기', 'primary', 'width:auto')}${!flat && wide ? link(wide.video, '⬇ 16:9 받기', 'primary', 'width:auto') : ''}
+        ${link(c.srt, '자막 SRT')}${link(main.cover, '표지 이미지')}</div>
+        <p class="${c.qc === '검수 통과' ? 'good' : 'hint'}">${c.qc === '검수 통과' ? '✔ ' : '⚠ '}${esc(c.qc)}</p>
+        ${c.contact ? `<details><summary>한눈에 보기</summary><a href="${base}${c.contact}?t=${t}" target="_blank" rel="noopener"><img src="${base}${c.contact}?t=${t}" alt="영상 장면을 시간 순서로 펼친 그림" loading="lazy" style="width:100%;border-radius:10px"></a></details>` : ''}
+      </div></div></div>`;
+  }).join('');
+  $('#caption').value = o.caption;
+  $('#dlPublish').href = `${base}${o.publish}?dl=1`;
+  $('#dlReport').classList.toggle('hidden', !o.report || o.clips.length > 1);
+  if (o.report) $('#dlReport').href = `${base}${o.report}`;
+  $('#ttsWarn').textContent = o.tts.includes('none') ? '⚠ 일부 장면은 AI 음성을 만들지 못해 무음입니다. 인터넷 연결을 확인하고 다시 만들어 보세요.' : '';
+  step(3);
+}
+$('#copy').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('#caption').value); }
+  catch { $('#caption').select(); document.execCommand('copy'); }
+  $('#copy').textContent = '✅ 복사됨';
+  setTimeout(() => $('#copy').textContent = '📋 복사', 1500);
+});
+$('#reedit').addEventListener('click', () => { draw(); step(2); });
+$('#newOne').addEventListener('click', () => location.reload());
+</script>
+</body>
+</html>

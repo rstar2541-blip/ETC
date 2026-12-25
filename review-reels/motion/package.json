@@ -1,0 +1,16 @@
+{
+  "name": "review-reels-motion",
+  "private": true,
+  "version": "1.0.0",
+  "description": "리뷰 릴스 엔딩 카드(모션 그래픽) - Remotion. 엔진이 --outro remotion 일 때 사용",
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts Outro out/outro.mp4"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.548",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.548"
+  }
+}

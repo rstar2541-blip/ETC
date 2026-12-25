@@ -1,0 +1,10 @@
+flask>=3.0
+edge-tts>=7.4      # 무료 AI 음성 (Microsoft 신경망 TTS, 인터넷 필요)
+numpy>=1.24
+Pillow>=10.0
+pillow-heif>=0.16  # 아이폰 HEIC 사진
+opencv-python-headless>=4.8,<5   # 화면 분석 · 카메라 움직임 · 합성 (꼭 필요)
+faster-whisper>=1.1   # 말하는 영상 받아쓰기 · 외부 음성 자막 맞추기 (처음 한 번 모델을 내려받음: huggingface.co)
+kiwipiepy>=0.18    # 한국어 문장·낱말 나누기 (자막을 뜻 단위로 끊고 제목을 고름)
+anthropic>=2.14    # (선택) Claude 가 사진·영상 장면을 보고 대본 작성 - ANTHROPIC_API_KEY 필요
+tzdata ; platform_system == "Windows"   # 예약 시간대 계산

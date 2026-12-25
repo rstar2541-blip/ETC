@@ -1,0 +1,24 @@
+{
+  "name": "리뷰 릴스 메이커",
+  "image": "mcr.microsoft.com/devcontainers/python:1-3.12-bookworm",
+  "postCreateCommand": "sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg && pip install -r review-reels/requirements.txt",
+  "postAttachCommand": "cd review-reels && python app.py",
+  "forwardPorts": [7860],
+  "portsAttributes": {
+    "7860": {
+      "label": "리뷰 릴스 메이커",
+      "onAutoForward": "openBrowser"
+    }
+  },
+  "secrets": {
+    "ANTHROPIC_API_KEY": {
+      "description": "(선택) Claude 가 사진을 보고 대본을 쓰게 하려면 Anthropic API 키를 넣으세요. 없어도 템플릿 대본으로 동작합니다.",
+      "documentationUrl": "https://console.anthropic.com/"
+    }
+  },
+  "customizations": {
+    "codespaces": {
+      "openFiles": ["review-reels/README.md"]
+    }
+  }
+}
