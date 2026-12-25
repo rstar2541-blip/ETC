@@ -24,7 +24,7 @@
 PC 에 Python·ffmpeg 를 설치하지 않고 **GitHub 클라우드에서** 바로 쓸 수 있어요. 두 가지 방법이 있습니다.
 
 ### A. 올리면 자동으로 만들기 (GitHub Actions) — 추천
-[`reels-inbox/`](../reels-inbox) 에 폴더를 만들고 사진·영상을 올리면(상품 리뷰면 [`info.txt`](../reels-inbox/_양식/info.txt) 도 함께) 5~15분 뒤 **Releases** 에 완성본이 올라와요.
+[`reels-inbox/`](../reels-inbox) 에 폴더를 만들고 사진·영상을 올리면(상품 리뷰면 [`info.txt`](../reels-inbox/_양식/info.txt) 도 함께) 보통 2~10분 뒤 **Releases** 에 완성본이 올라와요.
 자세한 방법은 [reels-inbox 안내](../reels-inbox/README.md)에 있어요.
 - `Settings → Secrets and variables → Actions` 에 `ANTHROPIC_API_KEY` 를 넣으면 Claude 가 리뷰 대본을 써요.
 - 공개 저장소의 Actions 는 무료, 비공개 저장소는 무료 플랜 기준 매달 일정 시간(분)이 제공돼요.
