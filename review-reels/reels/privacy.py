@@ -28,9 +28,9 @@ STRENGTH_DIVS = {1: 26, 2: 22, 3: 18, 4: 15, 5: 12, 6: 10, 7: 7, 8: 5, 9: 4, 10:
 def _detect_all(path: Path, min_score: float = 0.6) -> tuple[list[list[tuple[int, int, int, int]]], float, int, int]:
     import cv2
 
-    from .media import _yunet_detector
+    from .vision import yunet_detector
 
-    det = _yunet_detector()
+    det = yunet_detector()
     if det is None:
         raise RuntimeError("얼굴 검출기(OpenCV YuNet)를 불러오지 못했습니다. opencv-python-headless 설치를 확인하세요.")
     cap = cv2.VideoCapture(str(path))

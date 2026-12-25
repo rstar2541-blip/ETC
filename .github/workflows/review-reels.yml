@@ -1,7 +1,7 @@
 name: Review Reels
 
-# reels-inbox/<이름>/ 폴더에 사진·영상과 info.txt 를 올리면 릴스를 만들어
-# 이 실행의 Artifacts 와 Releases 에 올립니다.
+# reels-inbox/<이름>/ 폴더에 사진·영상을 올리면 (상품 리뷰면 info.txt 도 함께)
+# 알아서 편집한 영상을 만들어 이 실행의 Artifacts 와 Releases 에 올립니다.
 on:
   push:
     paths:
@@ -27,7 +27,7 @@ concurrency:
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v5
 
@@ -77,6 +77,13 @@ jobs:
         if: steps.find.outputs.count != '0'
         run: pip install -r review-reels/requirements.txt gTTS
 
+      # 말하는 영상을 받아쓰는 모델(약 1.6GB)은 한 번만 내려받고 다음 실행부터 다시 씁니다.
+      - uses: actions/cache@v4
+        if: steps.find.outputs.count != '0'
+        with:
+          path: ~/.cache/huggingface
+          key: whisper-models-v1
+
       # 저장소 Settings → Secrets and variables → Actions 에 ANTHROPIC_API_KEY 를 넣으면
       # Claude 가 사진을 보고 대본을 씁니다. 없으면 info.txt 로 템플릿 대본을 만듭니다.
       - name: Render reels
@@ -90,12 +97,17 @@ jobs:
         with:
           name: review-reels-${{ github.run_number }}
           path: |
-            out/*/reel.mp4
-            out/*/cover.jpg
-            out/*/reel.srt
-            out/*/caption.txt
+            out/*/reel*.mp4
+            out/*/short_*.mp4
+            out/*/short_*.jpg
+            out/*/cover*.jpg
+            out/*/contact*.jpg
+            out/*/*.srt
+            out/*/caption*.txt
             out/*/script.json
+            out/*/edit.json
             out/*/publish.json
+            out/*/*report.md
           if-no-files-found: ignore
 
       - name: Publish releases
@@ -107,12 +119,12 @@ jobs:
           i=0
           while IFS= read -r d; do
             o="out/$(basename "$d")"
-            [ -f "$o/reel.mp4" ] || continue
+            [ -s "$o/assets.txt" ] || continue
             i=$((i + 1))
             tag="reel-${GITHUB_RUN_NUMBER}-${i}"
             title=$(python -c "import json,sys; print(json.load(open(sys.argv[1], encoding='utf-8'))['title'])" "$o/publish.json")
-            gh release create "$tag" \
-              "$o/reel.mp4#릴스 영상 (MP4)" "$o/cover.jpg#표지 이미지" "$o/reel.srt#자막 (SRT)" "$o/caption.txt#게시글 문구" \
+            mapfile -t files < "$o/assets.txt"     # "경로#이름표" 한 줄씩 (영상·표지·자막·게시글 문구·편집 계획표)
+            gh release create "$tag" "${files[@]}" \
               --title "🎬 $title" --notes-file "$o/release.md" --target "$GITHUB_SHA" --latest=false
             echo "- [$title]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/tag/$tag)" >> "$GITHUB_STEP_SUMMARY"
           done < folders.txt

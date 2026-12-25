@@ -1,19 +1,25 @@
-"""자막 만들기: 음성 단어 타이밍 → 짧은 덩어리 → ASS(스타일 자막) + SRT + VTT.
+"""자막: 음성 단어 타이밍 → 뜻 단위 덩어리 → ASS(스타일 자막) + SRT + VTT.
 
-화면 배치 (릴스·쇼츠 UI 를 피하는 안전 영역 기준)
-- 9:16 (1080x1920): 상단 제목 위에서 190px, 강조 문구 노란 박스 y≈1195, 자막 y≈1335 (한 화면 최대 4단어·12자)
-- 16:9 (1920x1080): 상단 제목 위에서 48px, 강조 문구 y≈835, 자막 y≈945 (한 화면 최대 5단어·18자)
-- 현재 읽는 단어 노란색 강조, 등장할 때 스프링처럼 살짝 튕기며 커짐
-- 첫 프레임(0초)부터 제목이 보여 그대로 표지가 된다
+화면 배치 (릴스·쇼츠 버튼에 가리지 않는 자리)
+- 9:16 (1080x1920): 상단 제목 위에서 190px, 자막 y≈1335 (한 화면 최대 4단어·12자)
+- 16:9 (1920x1080): 상단 제목 위에서 48px, 자막 y≈945 (한 화면 최대 5단어·18자)
+- 자막 높이는 영상 전체에서 한 자리로 통일하되, 얼굴·제품을 많이 가리면 덜 가리는 자리로 옮긴다
+- 노란 강조 박스는 그 말이 나오는 순간에만, 그 장면에서 가장 덜 중요한 자리에 잠깐 뜬다
+- 지금 읽는 단어는 노란색. 첫 프레임(0초)부터 제목이 보여 그대로 표지가 된다
 """
 
 from __future__ import annotations
 
+import difflib
+import functools
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 
 import numpy as np
+
+from .phrase import Tok, group, two_lines
+from .timeline import Caption, Timeline
 
 YELLOW = "&H0000E6FF&"
 WHITE = "&H00FFFFFF&"
@@ -37,31 +43,8 @@ def _norm(s: str) -> str:
     return re.sub(r"[^\w]", "", s).lower()
 
 
-@dataclass
-class Token:
-    text: str
-    start: float
-    end: float
-
-
-@dataclass
-class Cue:
-    tokens: list[Token] = field(default_factory=list)
-
-    @property
-    def start(self) -> float:
-        return self.tokens[0].start
-
-    @property
-    def end(self) -> float:
-        return self.tokens[-1].end
-
-    @property
-    def text(self) -> str:
-        return " ".join(t.text for t in self.tokens).replace("\u00a0", " ")
-
-
-def token_times(text: str, words: list[tuple[float, float, str]], duration: float) -> list[Token]:
+def token_times(text: str, words: list[tuple[float, float, str]], duration: float) -> list[Tok]:
+    """자막 단어마다 시작·끝 시각. words = 음성에서 얻은 (시작, 끝, 글자). 못 찾은 글자는 앞뒤 사이를 나눠 채운다."""
     tokens = [t for t in _WS.split(clean_text(text)) if t]  # NBSP 로 붙인 말은 한 토큰(한 자막)으로
     if not tokens:
         return []
@@ -73,10 +56,10 @@ def token_times(text: str, words: list[tuple[float, float, str]], duration: floa
     total = pos
     if total == 0:
         step = duration / len(tokens)
-        return [Token(t, i * step, (i + 1) * step) for i, t in enumerate(tokens)]
+        return [Tok(t, i * step, (i + 1) * step) for i, t in enumerate(tokens)]
 
     joined = "".join(_norm(t) for t in tokens)
-    known_idx, known_t = [], []
+    hits: list[tuple[int, int, float, float]] = []          # (글자 시작, 끝, 시각 시작, 끝)
     cursor = 0
     for s, e, wtext in words or []:
         nw = _norm(wtext)
@@ -85,31 +68,35 @@ def token_times(text: str, words: list[tuple[float, float, str]], duration: floa
         at = joined.find(nw, cursor)
         if at < 0 or at - cursor > 12:
             continue
-        known_idx += [at, at + len(nw)]
-        known_t += [s, e]
+        s = max(s, hits[-1][3]) if hits else s
+        hits.append((at, at + len(nw), s, max(e, s + 0.02)))
         cursor = at + len(nw)
-
-    if len(known_idx) >= 2:
-        if known_idx[0] != 0:
-            known_idx.insert(0, 0)
-            known_t.insert(0, max(0.0, known_t[0] - 0.05 * known_idx[1]))
-        if known_idx[-1] != total:
-            known_idx.append(total)
-            known_t.append(max(known_t[-1], duration - 0.05))
-        # 동일 위치 중복 제거 (interp 는 증가하는 x 필요)
-        xs, ys = [], []
-        for x, y in zip(known_idx, known_t):
-            if xs and x <= xs[-1]:
-                ys[-1] = max(ys[-1], y) if x == xs[-1] else ys[-1]
-                continue
-            xs.append(x)
-            ys.append(max(y, ys[-1]) if ys else y)
-        char_t = np.interp(np.arange(total + 1), xs, ys)
-    else:
+    if not hits:
         lead, tail = 0.05, 0.12
-        char_t = np.linspace(lead, max(lead + 0.1, duration - tail), total + 1)
+        edge = np.linspace(lead, max(lead + 0.1, duration - tail), total + 1)
+        return [Tok(tok, float(edge[a]), float(edge[b])) for tok, (a, b) in zip(tokens, spans)]
+    pace = sum(h[3] - h[2] for h in hits) / max(1, sum(h[1] - h[0] for h in hits))   # 글자당 초
 
-    return [Token(tok, float(char_t[a]), float(char_t[b])) for tok, (a, b) in zip(tokens, spans)]
+    def when(p: int, is_end: bool) -> float:
+        for c0, c1, s, e in hits:
+            if (c0 < p <= c1) if is_end else (c0 <= p < c1):
+                return s + (e - s) * (p - c0) / (c1 - c0)
+        before = [h for h in hits if h[1] <= p]
+        after = [h for h in hits if h[0] >= p]
+        if before and after:
+            (_, c1, _, e), (c0, _, s, _) = before[-1], after[0]
+            return e + (s - e) * (p - c1) / max(1, c0 - c1) if c0 > c1 else (e if is_end else s)
+        if after:
+            return max(0.0, after[0][2] - pace * (after[0][0] - p))
+        return min(max(duration, before[-1][3]), before[-1][3] + pace * (p - before[-1][1]))
+
+    out = []
+    for tok, (a, b) in zip(tokens, spans):
+        s = when(a, False) if b > a else (out[-1].end if out else when(a, False))
+        e = when(b, True) if b > a else s
+        s = max(s, out[-1].start) if out else s
+        out.append(Tok(tok, float(s), float(max(e, s + 0.02))))
+    return out
 
 
 @dataclass(frozen=True)
@@ -156,26 +143,6 @@ def spring_pop(start: float = 0.7, ms: int = 340, zeta: float = 0.45, steps: int
     return "".join(tags)
 
 
-def make_cues(tokens: list[Token], max_chars: int = 12, max_words: int = 4) -> list[Cue]:
-    cues: list[Cue] = []
-    cur = Cue()
-
-    def nchars(ts):
-        return sum(len(t.text) for t in ts)
-
-    for tok in tokens:
-        if cur.tokens and (nchars(cur.tokens) + len(tok.text) > max_chars or len(cur.tokens) >= max_words):
-            cues.append(cur)
-            cur = Cue()
-        cur.tokens.append(tok)
-        if re.search(r"[.!?…~,]$", tok.text):
-            cues.append(cur)
-            cur = Cue()
-    if cur.tokens:
-        cues.append(cur)
-    return cues
-
-
 # ---------------------------------------------------------------- ASS 출력
 
 def _ts(t: float) -> str:
@@ -205,115 +172,267 @@ def wrap_title(title: str, limit: int = 14) -> str:
     cut = min(spaces, key=lambda i: abs(i - mid))
     return _esc(title[:cut]) + "\\N" + _esc(title[cut + 1:])
 
+# ---------------------------------------------------------------- 글자 폭
 
-@dataclass
-class SceneSubs:
-    start: float          # 장면 시작 (타임라인 초)
-    end: float            # 장면 끝
-    voice_at: float       # 음성 시작 시점 (타임라인 초)
-    tokens: list[Token]   # 음성 기준 상대 시간
-    emphasis: str = ""
+@functools.lru_cache(maxsize=4)
+def _measure(font_file: str):
+    """libass 와 같은 기준으로 글자 폭을 재는 함수 (글자 크기 = 위아래 높이의 합)."""
+    try:
+        from PIL import ImageFont
+
+        f = ImageFont.truetype(font_file, 1000)
+        a, d = f.getmetrics()
+        return lambda text, size: f.getlength(text) / 1000 * size * 1000 / (a + d)
+    except Exception:
+        return lambda text, size: sum(0.72 if ord(c) > 0x2E80 else 0.42 for c in text) * size
 
 
-def write_ass(path: Path, font_family: str, title: str, scenes: list[SceneSubs], total: float,
-              style: str = "highlight", show_title: bool = True, layout: str = "9:16",
-              watermark: str = "", title_end: float | None = None) -> list[Cue]:
-    L = LAYOUTS.get(layout, LAYOUTS["9:16"])
-    W, H = L.w, L.h
-    header = f"""[Script Info]
+# ---------------------------------------------------------------- 덩어리와 시각
+
+LEAD = 0.06          # 자막은 말보다 살짝 먼저 떠야 딱 맞게 느껴진다
+
+
+def screen_text(words: list[str]) -> list[str]:
+    """화면에서는 끝의 마침표·쉼표를 뺀다 (물음표·느낌표는 남김)."""
+    out = [w.replace("\u00a0", " ") for w in words]
+    if out:
+        out[-1] = re.sub(r"[.,]+$", "", out[-1]) or out[-1]
+    return out
+
+
+def build_captions(tokens: list[Tok], layout: str, font_file: str, cuts: list[float] = (), total: float = 0.0,
+                   names=(), breaks: list[int] = ()) -> list[Caption]:
+    """단어 → 화면 자막. breaks = 반드시 새 자막으로 시작할 단어 번호 (장면이 바뀌는 곳)."""
+    L = LAYOUTS[layout]
+    width = _measure(font_file)
+    limit = L.w - 2 * L.margin_lr
+    parts, at = [], 0
+    for b in [*sorted(set(breaks) - {0}), len(tokens)]:
+        if b > at:
+            parts += group(tokens[at:b], L.max_chars, L.max_words, names=names)
+            at = b
+    caps: list[Caption] = []
+    for g in parts:
+        words = screen_text([t.text for t in g])
+        starts = two_lines(words, lambda x: width(x, L.sub_size), limit, names)
+        ends = [*starts[1:], len(g)]
+        lines = [[(words[k], g[k].start, g[k].end) for k in range(i, j)] for i, j in zip(starts, ends)]
+        caps.append(Caption(g[0].start, g[-1].end, lines))
+    # 시각 다듬기: 살짝 먼저 뜨고, 짧은 틈은 이어서 깜빡이지 않게, 화면이 바뀌는 순간과 맞춘다
+    for i, c in enumerate(caps):
+        last_word = c.end
+        c.start = max(0.0, c.start - LEAD)
+        nxt = caps[i + 1].start - LEAD if i + 1 < len(caps) else None
+        c.end = last_word + 0.30
+        if nxt is not None and nxt - last_word < 0.45:
+            c.end = nxt
+    for i, c in enumerate(caps):
+        near = [x for x in cuts if abs(x - c.start) <= 0.13]
+        if near:
+            x = min(near, key=lambda v: abs(v - c.start))
+            if x <= c.words[0][1] + 0.02:
+                if i and caps[i - 1].end > x - 0.13:
+                    caps[i - 1].end = x
+                c.start = x
+    for i, c in enumerate(caps):
+        if i + 1 < len(caps):
+            c.end = min(max(c.end, c.start + 0.3), caps[i + 1].start)
+        elif total:
+            c.end = min(c.end, total)
+    return caps
+
+
+# ---------------------------------------------------------------- 강조 문구가 뜰 순간
+
+def badge_time(emphasis: str, tokens: list[Tok], start: float, end: float) -> tuple[float, float]:
+    """강조 문구와 같은 말이 나오는 순간에 떠서 잠깐 머문다. 같은 말이 없으면 장면 앞쪽."""
+    want = _norm(emphasis)
+    joined, owner = "", []
+    for i, t in enumerate(tokens):
+        n = _norm(t.text)
+        joined += n
+        owner += [i] * len(n)
+    at, till = start + min(0.45, 0.22 * (end - start)), None
+    if want and joined:
+        m = difflib.SequenceMatcher(None, joined, want, autojunk=False).find_longest_match(0, len(joined), 0, len(want))
+        if m.size >= 2:
+            at = tokens[owner[m.a]].start - 0.04
+            till = tokens[owner[min(len(owner) - 1, m.a + m.size - 1)]].end
+    at = max(start + 0.08, min(at, end - min(1.35, 0.6 * (end - start))))
+    stay = min(2.3, max(1.2, 0.8 + 0.10 * len(want)))
+    out = max(at + stay, (till or 0) + 0.45)
+    if end - out < 0.55:                                  # 장면이 곧 끝나면 끝까지 (떴다 바로 사라지지 않게)
+        out = end - 0.03
+    return round(at, 3), round(min(out, end - 0.02), 3)
+
+
+# ---------------------------------------------------------------- 자리 고르기
+
+SUB_SPOTS = {"9:16": [(1335, 0.0), (1400, 0.03), (1270, 0.03), (1450, 0.05), (1200, 0.07)],
+             "16:9": [(945, 0.0), (985, 0.03), (890, 0.03)]}
+SUB_TOP = {"9:16": 560, "16:9": 250}          # 아래쪽이 모두 얼굴일 때만 쓰는 위쪽 자리
+
+
+def _box(imp: np.ndarray, L, y0: float, y1: float, width: float) -> tuple[float, float]:
+    """화면 상자 안의 (중요한 것의 양, 얼굴이 차지한 비율)."""
+    g = imp.shape[0]
+    a, b = max(0, int(y0 / L.h * g)), min(g, int(np.ceil(y1 / L.h * g)))
+    x0, x1 = int((0.5 - width / 2) * g), int(np.ceil((0.5 + width / 2) * g))
+    box = imp[a:b, max(0, x0):x1]
+    if box.size == 0:
+        return 0.0, 0.0
+    return float((np.minimum(box, 1.0) ** 1.5).mean()), float((box > 1.4).mean())
+
+
+def place(tl: Timeline, look_at, layout: str, lines_in_title: int = 1) -> None:
+    """자막 한 자리(영상 전체 공통)와 강조 박스 자리(그때그때)를 정한다. look_at(t) → 화면 중요도 지도.
+
+    시리즈마다 같은 틀을 유지하도록 자막은 기본 자리(9:16 이면 1335)를 지킨다.
+    얼굴을 자주 가릴 때만 옮기고, 물건 위에 겹치는 정도로는 조금만 움직인다."""
+    L = LAYOUTS[layout]
+    maps = [(c, look_at((c.start + c.end) / 2)) for c in tl.captions[:: max(1, len(tl.captions) // 40)]]
+    half = L.sub_size * 0.62
+    total = sum(max(0.1, c.end - c.start) for c, _ in maps) or 1.0
+
+    def cost(y: float) -> tuple[float, float]:
+        got = [(_box(m, L, y - half, y + half, 0.68), max(0.1, c.end - c.start)) for c, m in maps]
+        return sum(v[0] * w for v, w in got) / total, sum((v[1] > 0.12) * w for v, w in got) / total
+
+    y_sub, (thing, face) = L.sub_y, cost(L.sub_y)
+    if face > 0.25:
+        spots = [*SUB_SPOTS[layout], (SUB_TOP[layout], 0.10)]
+        y_sub = min(spots, key=lambda s: cost(s[0])[1] * 1.0 + cost(s[0])[0] * 0.2 + s[1])[0]
+    else:
+        for y, tax in SUB_SPOTS[layout][1:]:
+            v, f = cost(y)
+            if f <= face and v + tax < thing * 0.6:       # 확실히(40% 넘게) 덜 가릴 때만
+                thing, y_sub = v + tax, y
+    tl.caption_y[layout] = int(y_sub)
+    title_bottom = L.title_margin + lines_in_title * L.title_size * 1.05 + 44 if tl.title else L.title_margin - 60
+    hb = L.emph_size + 48                                 # 강조 박스 높이 (아래쪽 끝이 기준점)
+    spots = [(y_sub - half - 26, 0.0), (title_bottom + hb + 20, 0.05), (y_sub - half - 26 - hb * 1.3, 0.04)]
+    if layout == "9:16":
+        spots += [(y_sub + half + hb + 22, 0.10)]
+    ok = [(y, tax) for y, tax in spots if y - hb > title_bottom + 12 and y < L.h * (0.79 if layout == "9:16" else 0.97)
+          and not (y - hb < y_sub + half and y > y_sub - half)] or [spots[0]]
+    if not tl.badges:
+        return
+
+    def bad(y: float, tax: float) -> float:              # 강조 박스 전체를 그 자리에 놓았을 때 가리는 정도
+        got = []
+        for b in tl.badges:
+            m = np.mean([look_at(t) for t in np.linspace(b.start + 0.1, b.end - 0.1, 3)], axis=0)
+            v, f = _box(m, L, y - hb, y, min(0.85, 0.12 + 0.07 * len(b.text)))
+            got.append(v + 2.0 * f)
+        return float(np.mean(got)) + tax
+
+    first = bad(*ok[0])
+    best = min(ok, key=lambda s: bad(*s))
+    y = best[0] if bad(*best) < first * 0.65 else ok[0][0]   # 많이 나을 때만 옮긴다. 한 영상 안에서는 늘 같은 자리
+    for b in tl.badges:
+        b.y[layout] = int(y)
+
+
+# ---------------------------------------------------------------- ASS
+
+def _styles(L, family: str) -> str:
+    return f"""[Script Info]
 ScriptType: v4.00+
-PlayResX: {W}
-PlayResY: {H}
-WrapStyle: 0
+PlayResX: {L.w}
+PlayResY: {L.h}
+WrapStyle: 2
 ScaledBorderAndShadow: yes
-YCbCr Matrix: TV.709
+YCbCr Matrix: None
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Sub,{font_family},{L.sub_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,7,3,5,{L.margin_lr},{L.margin_lr},0,1
-Style: Title,{font_family},{L.title_size},&H00FFFFFF,&H00FFFFFF,&H40000000,&H40000000,-1,0,0,0,100,100,0,0,3,22,0,8,{L.margin_lr},{L.margin_lr},{L.title_margin},1
-Style: Emph,{font_family},{L.emph_size},&H00141414,&H00141414,&H0000E6FF,&H0000E6FF,-1,0,0,0,100,100,0,0,3,22,0,2,{L.margin_lr},{L.margin_lr},0,1
-Style: Mark,{font_family},{L.mark_size},&H60FFFFFF,&H60FFFFFF,&H90000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,9,40,40,40,1
+Style: Sub,{family},{L.sub_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,7,3,5,{L.margin_lr},{L.margin_lr},0,1
+Style: Title,{family},{L.title_size},&H00FFFFFF,&H00FFFFFF,&H40000000,&H40000000,-1,0,0,0,100,100,0,0,3,22,0,8,{L.margin_lr},{L.margin_lr},{L.title_margin},1
+Style: Emph,{family},{L.emph_size},&H00141414,&H00141414,&H0000E6FF,&H0000E6FF,-1,0,0,0,100,100,0,0,3,22,0,2,{L.margin_lr},{L.margin_lr},0,1
+Style: Mark,{family},{L.mark_size},&H60FFFFFF,&H60FFFFFF,&H90000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,9,40,40,40,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
-    lines: list[str] = []
-    all_cues: list[Cue] = []
 
-    t_end = total if title_end is None else title_end
-    if show_title and clean_text(title):
+
+def write_ass(path: Path, tl: Timeline, layout: str, font_family: str, font_file: str, style: str = "highlight",
+              watermark: str = "") -> None:
+    L = LAYOUTS[layout]
+    width = _measure(font_file)
+    limit = L.w - 2 * L.margin_lr
+    total = tl.duration
+    out: list[str] = []
+    if clean_text(tl.title):
         # 페이드 없이 0초부터 보이게 → 첫 프레임이 그대로 표지(제목 포함)가 된다
-        fade_out = "{\\fad(0,200)}" if title_end is not None else ""
-        lines.append(f"Dialogue: 2,{_ts(0)},{_ts(t_end)},Title,,0,0,0,,{fade_out}{wrap_title(title)}")
+        until = total if tl.title_until is None else tl.title_until
+        fade = "{\\fad(0,200)}" if tl.title_until is not None else ""
+        text = wrap_title(tl.title)
+        widest = max(width(x, L.title_size) for x in text.split("\\N"))
+        if widest > L.w - 100:                            # 제목이 너무 길면 글자를 줄여서라도 안에 넣는다
+            k = max(55, int(100 * (L.w - 100) / widest))
+            fade += f"{{\\fscx{k}\\fscy{k}}}"
+        out.append(f"Dialogue: 2,{_ts(0)},{_ts(until)},Title,,0,0,0,,{fade}{text}")
     if clean_text(watermark):
         mx, my = L.mark_pos
-        lines.append(f"Dialogue: 3,{_ts(0)},{_ts(total)},Mark,,0,0,0,,{{\\an9\\pos({mx},{my})}}{_esc(clean_text(watermark))}")
-
-    emph_pop = spring_pop(0.6, 360)
-    sub_pop = spring_pop(0.86, 220, zeta=0.55, steps=4)
-    for sc in scenes:
-        if sc.emphasis and clean_text(sc.emphasis):
-            text = _esc(clean_text(sc.emphasis))
-            anim = f"\\fad(90,120){emph_pop}"
-            lines.append(
-                f"Dialogue: 1,{_ts(sc.start + 0.15)},{_ts(sc.end - 0.05)},Emph,,0,0,0,,"
-                f"{{\\pos({W // 2},{L.emph_y}){anim}}}{text}"
-            )
-        if style == "off" or not sc.tokens:
+        out.append(f"Dialogue: 3,{_ts(0)},{_ts(total)},Mark,,0,0,0,,{{\\an9\\pos({mx},{my})}}{_esc(clean_text(watermark))}")
+    emph_pop = spring_pop(0.72, 320)
+    for b in tl.badges:
+        text = _esc(clean_text(b.text))
+        w = width(text, L.emph_size) + 44
+        k = f"\\fs{int(L.emph_size * (L.w - 80) / w)}" if w > L.w - 80 else ""
+        out.append(f"Dialogue: 1,{_ts(b.start)},{_ts(b.end)},Emph,,0,0,0,,"
+                   f"{{\\pos({L.w // 2},{b.y.get(layout, L.emph_y)})\\fad(80,140){k}{emph_pop}}}{text}")
+    y = tl.caption_y.get(layout, L.sub_y)
+    pop = spring_pop(0.90, 180, zeta=0.6, steps=4)
+    for i, c in enumerate(tl.captions if style != "off" else []):
+        pos = f"\\pos({L.w // 2},{y})"
+        widest = max(width(" ".join(_esc(w[0]) for w in ln), L.sub_size) for ln in c.lines)
+        if widest > limit:                                # 아주 긴 한 단어
+            pos += f"\\fs{int(L.sub_size * limit / widest)}"
+        fresh = i == 0 or c.start - tl.captions[i - 1].end > 0.25     # 이어지는 자막은 튀지 않게
+        enter = pop if fresh else spring_pop(0.95, 140, zeta=0.7, steps=3)
+        words = c.words
+        if style == "plain":
+            body = "\\N".join(" ".join(_esc(w[0]) for w in ln) for ln in c.lines)
+            out.append(f"Dialogue: 0,{_ts(c.start)},{_ts(c.end)},Sub,,0,0,0,,{{{pos}{enter}}}{body}")
             continue
-        shifted = [Token(t.text, t.start + sc.voice_at, t.end + sc.voice_at) for t in sc.tokens]
-        cues = make_cues(shifted, L.max_chars, L.max_words)
-        for ci, cue in enumerate(cues):
-            c_start = cue.start
-            c_end = cues[ci + 1].start if ci + 1 < len(cues) else min(sc.end - 0.02, cue.end + 0.35)
-            c_end = max(c_end, c_start + 0.25)
-            pos = f"\\pos({W // 2},{L.sub_y})"
-            pop = sub_pop
-            if style == "plain":
-                lines.append(f"Dialogue: 0,{_ts(c_start)},{_ts(c_end)},Sub,,0,0,0,,{{{pos}{pop}}}{_esc(cue.text)}")
-            else:
-                for wi, tok in enumerate(cue.tokens):
-                    w_start = c_start if wi == 0 else tok.start
-                    w_end = cue.tokens[wi + 1].start if wi + 1 < len(cue.tokens) else c_end
-                    if w_end - w_start < 0.02:
-                        continue
-                    parts = []
-                    for wj, other in enumerate(cue.tokens):
-                        color = YELLOW if wj == wi else WHITE
-                        parts.append(f"{{\\c{color}}}{_esc(other.text)}")
-                    tag = f"{{{pos}{pop}}}" if wi == 0 else f"{{{pos}}}"
-                    lines.append(f"Dialogue: 0,{_ts(w_start)},{_ts(w_end)},Sub,,0,0,0,,{tag}{' '.join(parts)}")
-            all_cues.append(Cue([Token(cue.text, c_start, c_end)]))
-
-    path.write_text(header + "\n".join(lines) + "\n", encoding="utf-8")
-    return all_cues
+        for wi, w in enumerate(words):
+            a = c.start if wi == 0 else max(c.start, w[1] - LEAD / 2)
+            z = words[wi + 1][1] - LEAD / 2 if wi + 1 < len(words) else c.end
+            z = min(max(z, a), c.end)
+            if z - a < 0.02:
+                continue
+            k, rows = 0, []
+            for ln in c.lines:
+                row = []
+                for other in ln:
+                    row.append(f"{{\\c{YELLOW if k == wi else WHITE}}}{_esc(other[0])}")
+                    k += 1
+                rows.append(" ".join(row))
+            tag = f"{{{pos}{enter}}}" if wi == 0 else f"{{{pos}}}"
+            out.append(f"Dialogue: 0,{_ts(a)},{_ts(z)},Sub,,0,0,0,,{tag}" + "\\N".join(rows))
+    path.write_text(_styles(L, font_family) + "\n".join(out) + "\n", encoding="utf-8")
 
 
-def write_srt(path: Path, cues: list[Cue]) -> None:
-    def ts(t: float) -> str:
-        ms = int(round(max(0.0, t) * 1000))
-        h, ms = divmod(ms, 3600000)
-        m, ms = divmod(ms, 60000)
-        s, ms = divmod(ms, 1000)
-        return f"{h:02d}:{m:02d}:{s:02d},{ms:03d}"
+# ---------------------------------------------------------------- SRT · VTT
 
-    out = []
-    for i, c in enumerate(cues, 1):
-        out.append(f"{i}\n{ts(c.start)} --> {ts(c.end)}\n{c.text}\n")
-    path.write_text("\n".join(out), encoding="utf-8")
+def _clock(t: float, sep: str) -> str:
+    ms = int(round(max(0.0, t) * 1000))
+    h, ms = divmod(ms, 3600000)
+    m, ms = divmod(ms, 60000)
+    s, ms = divmod(ms, 1000)
+    return f"{h:02d}:{m:02d}:{s:02d}{sep}{ms:03d}"
 
 
-def write_vtt(path: Path, cues: list[Cue]) -> None:
+def write_srt(path: Path, caps: list[Caption]) -> None:
+    path.write_text("\n".join(f"{i}\n{_clock(c.start, ',')} --> {_clock(c.end, ',')}\n{c.text}\n"
+                              for i, c in enumerate(caps, 1)), encoding="utf-8")
+
+
+def write_vtt(path: Path, caps: list[Caption]) -> None:
     """웹·유튜브용 WebVTT 자막 (내용은 SRT 와 같음)."""
-    def ts(t: float) -> str:
-        ms = int(round(max(0.0, t) * 1000))
-        h, ms = divmod(ms, 3600000)
-        m, ms = divmod(ms, 60000)
-        s, ms = divmod(ms, 1000)
-        return f"{h:02d}:{m:02d}:{s:02d}.{ms:03d}"
-
     out = ["WEBVTT", ""]
-    for c in cues:
-        out += [f"{ts(c.start)} --> {ts(c.end)}", c.text, ""]
+    for c in caps:
+        out += [f"{_clock(c.start, '.')} --> {_clock(c.end, '.')}", c.text, ""]
     path.write_text("\n".join(out), encoding="utf-8")

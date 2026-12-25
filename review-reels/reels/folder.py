@@ -2,7 +2,8 @@
 
 폴더 안에 넣는 것
   사진·영상          이름 순서대로 사용 (01_..., 02_... 처럼 앞에 번호를 붙이면 편함)
-  info.txt          리뷰 정보와 설정 ("키: 값" 한 줄씩, 한국어)
+  info.txt          (선택) 리뷰 정보와 설정 ("키: 값" 한 줄씩, 한국어). 없으면 소재를 보고 알아서 편집
+  edit.json         (선택) 고친 편집 계획표 (auto_edit.py --plan-only 로 만든 것)
   대본.txt           (선택) 직접 쓴 대본  - 한 줄 = 한 장면, [번호] 대사 | 강조문구
   script.json       (선택) 편집한 대본 JSON
   bgm.mp3           (선택) 배경음악 (이름이 bgm / 배경음악 으로 시작하는 오디오)
@@ -13,11 +14,12 @@
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import IMAGE_EXTS, VIDEO_EXTS
+from .config import IMAGE_EXTS, VIDEO_EXTS, ReviewInfo
 from .tts import AUDIO_EXTS
 
 INFO_NAMES = ("info.txt", "정보.txt", "info.md")
@@ -56,6 +58,16 @@ _KEYS = {
     "outro": ["엔딩카드", "엔딩", "outro"],
     "outro_seconds": ["엔딩길이", "엔딩카드길이"],
     "outro_cta": ["엔딩문구", "버튼문구"],
+    "mode": ["편집방식", "방식", "편집", "mode"],
+    "title": ["제목", "화면제목", "title"],
+    "pace": ["쉼", "호흡", "말사이쉼", "편집속도", "템포", "pace"],
+    "fillers": ["군말", "군말빼기", "군말제거"],
+    "style": ["몽타주", "몽타주방식", "몽타주스타일", "style"],
+    "sound": ["현장소리", "주변소리", "현장음살리기"],
+    "turn": ["회전", "돌리기", "turn"],
+    "count": ["쇼츠개수", "개수", "count"],
+    "stabilize": ["손떨림보정", "흔들림보정"],
+    "words": ["나오는이름", "나오는말", "이름들", "고유명사", "용어", "words"],
 }
 _LOOKUP = {alias.lower(): key for key, aliases in _KEYS.items() for alias in aliases}
 
@@ -68,7 +80,7 @@ _VALUE_MAP = {
               "male2": "male2", "남": "male", "male": "male"},
     "frame_mode": {"자동": "auto", "auto": "auto", "꽉": "fill", "채우": "fill", "fill": "fill",
                    "전체": "fit", "블러": "fit", "fit": "fit"},
-    "transition": {"섞": "mix", "믹스": "mix", "mix": "mix", "페이드": "fade", "fade": "fade",
+    "transition": {"알아서": "mix", "자동": "mix", "섞": "mix", "믹스": "mix", "mix": "mix", "페이드": "fade", "fade": "fade",
                    "슬라이드": "slide", "slide": "slide", "없": "none", "컷": "none", "none": "none"},
     "subtitle_style": {"강조": "highlight", "단어": "highlight", "highlight": "highlight", "기본": "plain",
                        "plain": "plain", "없": "off", "off": "off"},
@@ -85,6 +97,13 @@ _VALUE_MAP = {
              "따뜻": "warm", "warm": "warm", "차갑": "cool", "차가": "cool", "시원": "cool", "cool": "cool",
              "선명": "vivid", "쨍": "vivid", "vivid": "vivid", "필름": "film", "film": "film",
              "흑백": "mono", "mono": "mono"},
+    "mode": {"리뷰": "review", "review": "review", "쇼츠": "shorts", "하이라이트": "shorts", "shorts": "shorts", "토크": "talk", "컷편집": "talk",
+             "말하": "talk", "브이로그": "talk", "talk": "talk", "몽타주": "montage", "모음": "montage", "여행": "montage", "공연": "montage",
+             "montage": "montage", "자동": "auto", "알아서": "auto", "auto": "auto"},
+    "pace": {"그대로": "none", "원본": "none", "none": "none", "여유": "calm", "천천": "calm", "느": "calm", "calm": "calm", "빠르": "fast",
+             "빨리": "fast", "fast": "fast", "자연": "natural", "보통": "natural", "기본": "natural", "natural": "natural"},
+    "style": {"박자": "beat", "음악": "beat", "비트": "beat", "beat": "beat", "공연": "live", "노래": "live", "라이브": "live", "live": "live",
+              "현장": "natural", "차분": "natural", "natural": "natural", "자동": "auto", "auto": "auto"},
 }
 _YES = ("예", "네", "y", "yes", "true", "o", "1", "on", "있", "맞", "협찬", "광고", "제공", "표시", "보이")
 _NO_ANYWHERE = ("아니", "아님", "없", "안 ", "숨", "no", "false")
@@ -164,7 +183,17 @@ def parse_info_text(text: str) -> tuple[dict, dict, list[str]]:
                 opts[key] = n / 100.0 if n > 1 else n
         elif key == "show_title":
             opts["show_title"] = _yes(val)
-        elif key in ("aspect", "quality", "align", "voice_clean", "look"):
+        elif key == "fillers":                             # "군말: 빼기" / "군말: 남기기"
+            opts["fillers"] = not re.search(r"남|그대로|살|아니|안|off|no", val.lower())
+        elif key in ("sound", "stabilize"):
+            opts[key] = "off" if re.search(r"끄|끔|없|빼|아니|안|off|no|x", val.lower()) else "auto"
+        elif key == "count":
+            n = _num(val)
+            if n:
+                opts["count"] = int(n)
+        elif key in ("title", "turn", "words"):
+            opts[key] = val
+        elif key in ("aspect", "quality", "align", "voice_clean", "look", "mode", "pace", "style"):
             mapped = _map(key, val)
             if mapped:
                 opts[key] = mapped
@@ -193,6 +222,28 @@ class FolderProject:
     bgm: Path | None = None
     voice_dir: Path | None = None
     warnings: list[str] = field(default_factory=list)
+    reviewed: bool = False                 # 리뷰 정보나 대본을 사용자가 직접 넣었는지
+    edits: Path | None = None              # 고친 편집 계획표(edit.json)
+
+    def all_options(self) -> dict:
+        """영상 설정 (폴더에 있는 음악·음성까지)."""
+        o = dict(self.options)
+        if self.bgm:
+            o["bgm"] = str(self.bgm.resolve())
+        if self.voice_dir:
+            o["voice_dir"] = str(self.voice_dir.resolve())
+        if self.info.get("target_seconds") and not self.reviewed:   # '길이: 30초' 는 말하는 영상·몽타주에서도 통한다
+            o.setdefault("fit_seconds", self.info["target_seconds"])
+        return o
+
+    def review(self) -> dict:
+        """Studio 에 넘길 리뷰 정보·대본."""
+        out: dict = {"info": ReviewInfo.from_dict(self.info if self.reviewed else {}), "reviewed": self.reviewed}
+        if self.script_json:
+            out["script"] = {**json.loads(self.script_json.read_text(encoding="utf-8")), "source": "script.json"}
+        elif self.script_txt:
+            out["manual"] = self.script_txt.read_text(encoding="utf-8-sig")
+        return out
 
 
 def read_folder(folder: Path) -> FolderProject:
@@ -204,8 +255,7 @@ def read_folder(folder: Path) -> FolderProject:
         if (folder / n).exists():
             info, opts, warnings = parse_info_text((folder / n).read_text(encoding="utf-8-sig"))
             break
-    else:
-        warnings.append("info.txt 가 없어 폴더 이름을 상품명으로 씁니다.")
+    facts = any(info.get(k) not in (None, "", []) for k in ("name", "price", "rating", "pros", "cons", "verdict"))
     if not info.get("name"):
         info["name"] = re.sub(r"^[\d_\-\s]+", "", folder.name).replace("-", " ").replace("_", " ").strip()
 
@@ -223,4 +273,6 @@ def read_folder(folder: Path) -> FolderProject:
         media = [p for p in media if p.name != wm]  # 워터마크 그림은 장면 소재에서 뺀다
     if not media:
         warnings.append("사진·영상이 없습니다.")
-    return FolderProject(folder, media, info, opts, script_txt, script_json, bgm, voice_dir, warnings)
+    reviewed = facts or bool(script_txt or script_json) or opts.get("mode") == "review"
+    edits = folder / "edit.json" if (folder / "edit.json").exists() else None
+    return FolderProject(folder, media, info, opts, script_txt, script_json, bgm, voice_dir, warnings, reviewed, edits)

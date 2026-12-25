@@ -1,10 +1,10 @@
 ---
 name: review-reels
-description: 음식·제품·굿즈 리뷰 사진/영상으로 인스타그램 릴스(자막 + AI 음성 + 자동 편집)를 만들고, 연결된 MCP(Higgsfield 음성·음악·바이럴 예측, Adobe 사진 보정, Google Drive·Sheets 보관·콘텐츠 관리표, Metricool 예약·성과, Notion 기록, Spotify 음원 아이디어, Google Calendar 일정)를 단계별로 알맞게 쓰는 작업 순서. 사용자가 리뷰 릴스·숏폼·쇼츠를 만들거나, 만든 릴스를 저장·업로드 예약·성과 확인하려 할 때 사용한다.
+description: 사진/영상만 넣으면 알아서 편집하는 릴스 도구(음식·제품·굿즈 리뷰 = 대본 + AI 음성 + 자막, 말하는 영상 컷편집, 여행·공연·일상 몽타주, 긴 영상 → 쇼츠)를 쓰고, 연결된 MCP(Higgsfield 음성·음악·바이럴 예측, Adobe 사진 보정, Google Drive·Sheets 보관·콘텐츠 관리표, Metricool 예약·성과, Notion 기록, Spotify 음원 아이디어, Google Calendar 일정)를 단계별로 알맞게 쓰는 작업 순서. 사용자가 리뷰 릴스·숏폼·쇼츠·브이로그·몽타주를 만들거나 영상을 편집해 달라고 하거나, 만든 릴스를 저장·업로드 예약·성과 확인하려 할 때 사용한다.
 argument-hint: "[폴더이름] [가격·별점·한줄 의견 등 자유롭게]"
 ---
 
-# 리뷰 릴스 + 연결된 MCP 활용
+# 릴스 자동 편집 + 연결된 MCP 활용
 
 ## 빠른 호출 (`/review-reels …` 또는 "○○ 릴스 만들어줘")
 요청: $ARGUMENTS
@@ -16,16 +16,19 @@ argument-hint: "[폴더이름] [가격·별점·한줄 의견 등 자유롭게]"
    - 후보가 여럿이면 목록을 보여 주고 고르게 한다.
    - 폴더를 말하지 않았으면 `reels-inbox/` 에서 가장 최근에 바뀐 폴더를 제안하고 확인받는다.
    - 클라우드 세션에서 첨부했으면 `/mnt/user-data/uploads/` 를 쓴다.
-2. **리뷰 정보**
+2. **편집 방식**
+   - 상품·음식·굿즈 **리뷰**(상품명·가격·장단점·대본이 있음) → C~F 순서 (`make_reel.py`).
+   - **말하는 영상 · 여행/일상/공연 · 사진 모음 · 긴 영상에서 쇼츠** → **J** (`auto_edit.py`). 상품 정보나 대본을 묻지 않는다. 애매하면 `auto` 에 맡긴다 (소재를 보고 듣고 정하며, 로그에 `편집 방식: … (이유)` 가 나온다).
+3. **리뷰 정보**
    - 폴더의 `info.txt` 가 있으면 먼저 읽고, 메시지에 적은 내용이 있으면 그것이 우선이다.
    - "12900원/1.29만원" → 가격, "4.5점/별 4.5" → 별점. "짜/별로/아쉬움" 같은 부정 표현은 아쉬운 점, 나머지 평가는 좋았던 점·한줄평으로 나눈다.
    - "남자 목소리", "텐션 높게", "15초", "협찬" 같은 말은 설정으로 옮긴다.
-3. **빠진 정보**
+4. **빠진 정보** (리뷰일 때만)
    - 사진으로 알 수 없는 가격·별점은 없어도 만든다. 해당 장면만 빠진다.
    - 상품명조차 없으면 사진을 보고 추정한 이름으로 한 번만 확인받는다.
-4. **확인 단계**
-   - 기본은 바로 만든다. 끝난 뒤 결과와 함께 대본을 보여 준다.
-   - "대본 먼저", "확인하고" 라고 하면 대본을 보여 주고 승인 후 렌더한다.
+5. **확인 단계**
+   - 기본은 바로 만든다. 끝난 뒤 결과와 함께 대본(리뷰)이나 뺀 말·쓰지 않은 소재(그 밖)를 보여 준다.
+   - "대본 먼저", "확인하고" 라고 하면 대본 또는 편집 계획(`--plan-only`)을 보여 주고 승인 후 렌더한다.
 
 **내 스타일 기본값**: 저장소 루트 `CLAUDE.md` 의 "내 릴스 스타일" 을 먼저 읽고 그 값을 기본 옵션으로 쓴다 (목소리·색감·워터마크·엔딩 카드·화면비 등).
 사용자가 새 스타일을 정하거나 "앞으로 이렇게" 라고 하면 그 섹션에 한 줄로 기록한다 (시리즈마다 같은 템플릿 유지).
@@ -43,7 +46,7 @@ MCP 도구는 지연 로딩이다. 쓰기 직전에 `ToolSearch` 로 `select:<�
 - 소재 위치: 사용자가 말한 폴더(예: `reels-inbox\치즈돈까스`, `C:\Users\…\Pictures\돈까스`)를 쓴다. 위치를 말하지 않았으면 `reels-inbox/` 아래에서 최근에 바뀐 폴더를 보여 주고 확인받는다.
 - 채팅에 끌어다 놓은 이미지는 화면에 보이기만 하고 파일로 저장되지 않을 수 있다. 영상은 특히 그렇다. 원본은 폴더에 넣어 달라고 한다.
 - 준비: `review-reels/.venv` 가 없으면 만들고 `pip install -r review-reels/requirements.txt` 를 실행한다 (Windows 는 `review-reels\.venv\Scripts\python`). `ffmpeg -version` 이 안 되면 설치 방법을 안내하고 멈춘다.
-- 정보 확인 → 대본(C) → 렌더 순서로 한다. 렌더는 `python review-reels/run_folder.py <폴더> -o review-reels/output/<이름>` (폴더에 info.txt 가 없으면 make_reel.py + --info-json) 로 한다. 결과는 `review-reels/output/` 에 둔다 (git 무시 대상이라 실수로 올라가지 않음).
+- 리뷰면 정보 확인 → 대본(C) → 렌더 순서로, 리뷰가 아니면 J 로 한다. 리뷰 렌더는 `python review-reels/run_folder.py <폴더> -o review-reels/output/<이름>` (폴더에 info.txt 가 없으면 make_reel.py + --info-json) 로 한다. 결과는 `review-reels/output/` 에 둔다 (git 무시 대상이라 실수로 올라가지 않음).
 - 끝나면 결과 경로를 알려 주고 `contact.jpg` 로 검수한 내용을 짧게 보고한다. "깃허브에도 올려줘" 라고 하면 `reels-inbox/<이름>` 을 커밋·푸시해 Actions 를 돌린다 (공개 저장소 경고 먼저).
 
 ## 0-0b. 클라우드 세션 대화창에 사진·영상을 올리고 "릴스 만들어줘" 라고 할 때
@@ -51,12 +54,12 @@ MCP 도구는 지연 로딩이다. 쓰기 직전에 `ToolSearch` 로 `select:<�
 2. Python 은 `/opt/reels-venv/bin/python` 을 쓴다 (환경 설정 스크립트가 설치). 없으면 `python3 -m venv /opt/reels-venv && /opt/reels-venv/bin/pip install -q -r review-reels/requirements.txt`.
 3. 사진을 Read 로 직접 본다. 상품명·가격·장단점·별점처럼 사진으로 알 수 없는 정보가 메시지에 없으면 **한 번에 짧게** 묻는다. 가격·수치는 추측하지 않는다.
    사용자가 "알아서" 라고 하면 사진에서 확인되는 내용만으로 만든다.
-4. 대본은 C 단계대로 Claude 가 쓴다 (`--script-only` → script.json 수정 → `--from-json`). 사용자가 대본 확인을 원하지 않으면 바로 렌더한다.
+4. 리뷰가 아니면 J 로 한다. 리뷰면 대본은 C 단계대로 Claude 가 쓴다 (`--script-only` → script.json 수정 → `--from-json`). 사용자가 대본 확인을 원하지 않으면 바로 렌더한다.
 5. 출력은 `/mnt/user-data/outputs/<상품>/` 에 만든다. `SendUserFile` 로 `reel.mp4`(display render), `cover.jpg` 를 보내고 `caption.txt` 내용은 답변에 붙인다.
 6. AI 음성은 `speech.platform.bing.com` 이 허용돼 있어야 한다. 막히면 무음(자막만)으로 만들어지고 로그에 경고가 뜬다. 이 경우 사용자에게 알리고, GitHub Actions 경로나 환경 허용 추가를 제안한다.
 
 ## 0-1. 어디서 돌릴지
-- **GitHub Actions (설치 없음)**: `reels-inbox/<이름>/` 에 사진·영상과 `info.txt`(한국어 "항목: 값", 양식 `reels-inbox/_양식/info.txt`)를 커밋하면 `.github/workflows/review-reels.yml` 이 렌더해서 Releases·Artifacts 에 올린다. 사용자가 "깃허브에서", "설치 없이" 를 원하면 이 경로를 쓴다. Claude 가 할 일은 폴더와 info.txt(또는 `대본.txt`/`script.json`, `음성/01.mp3…`, `bgm.mp3`)를 만들어 커밋·푸시하고, 실행 결과를 `gh api repos/<owner>/<repo>/actions/runs` 로 확인하는 것이다. 저장소가 공개면 올리는 사진·영상이 공개된다는 점을 먼저 알린다.
+- **GitHub Actions (설치 없음)**: `reels-inbox/<이름>/` 에 사진·영상을(리뷰면 `info.txt` 도: 한국어 "항목: 값", 양식 `reels-inbox/_양식/info.txt`) 커밋하면 `.github/workflows/review-reels.yml` 이 렌더해서 Releases·Artifacts 에 올린다. 사용자가 "깃허브에서", "설치 없이" 를 원하면 이 경로를 쓴다. Claude 가 할 일은 폴더와 info.txt(또는 `대본.txt`/`script.json`, `음성/01.mp3…`, `bgm.mp3`, 고친 `edit.json`)를 만들어 커밋·푸시하고, 실행 결과를 `gh api repos/<owner>/<repo>/actions/runs` 로 확인하는 것이다. 저장소가 공개면 올리는 사진·영상이 공개된다는 점을 먼저 알린다.
   - 실행 확인: `gh api "repos/<owner>/<repo>/actions/runs?head_sha=<sha>"` → `.../runs/<id>/jobs` (단계별 결과), 실패하면 `.../actions/jobs/<job_id>/logs`.
   - 결과 받기: `gh release download` 는 GraphQL 이라 막힐 수 있으니 REST 로 받는다 — `gh api repos/<owner>/<repo>/releases/tags/<tag> --jq '.assets[]|{id,name}'` → `gh api -H "Accept: application/octet-stream" repos/<owner>/<repo>/releases/assets/<id> > reel.mp4`.
   - 워크플로는 `reels-inbox/**` 가 바뀐 push 에만 돈다. 코드만 고친 뒤 다시 돌리려면 해당 폴더 파일을 고쳐 커밋하거나 (기본 브랜치에 워크플로가 있으면) Actions 의 Run workflow 를 쓴다.
@@ -85,7 +88,7 @@ which ffmpeg
 | 대본 | 템플릿 | **Claude 가 직접** 프레임을 보고 작성 (API 키 불필요) | 항상 |
 | 음성 | edge-tts (무료) | Higgsfield `generate_audio_batch` (`qwen_audio_tts`, `language: ko`), 내 목소리 `create_voice` / 녹음 음성은 Adobe `media_enhance_speech` | 더 자연스러운 목소리, 내 목소리 |
 | 배경음악 | 없음/사용자 파일 | Higgsfield `elevenlabs_music_v2_5` (instrumental) / Spotify `search` → 인스타 음원 | 저작권 걱정 없는 BGM, 유행 음원 |
-| 검수 | 프레임 확인 | Higgsfield `virality_predictor` | 올리기 전 훅·이탈 점검 |
+| 검수 | 엔진이 자동으로 잼 + `contact.jpg` 눈으로 확인 | Higgsfield `virality_predictor` | 올리기 전 훅·이탈 점검 |
 | 보관 | 로컬 폴더 | Google Drive `create_file` | 항상 권장 |
 | 기록 | — | Google Sheets 또는 Notion `notion-create-pages` | 사용자가 고른 곳 하나만 |
 | 예약 | 수동 업로드 | Metricool `getBestTimeToPostByNetwork` → `createScheduledPost` | 인스타 연결돼 있을 때 |
@@ -132,10 +135,12 @@ which ffmpeg
 ### C. 대본 — Claude 가 직접 쓴다
 1. 분석과 초안을 만든다:
    `python make_reel.py <미디어...> --info-json info.json --script-only --script-mode template -o OUT`
-2. `OUT/media/*_preview.jpg`, `*_key*.jpg`(영상 대표 프레임)를 **Read 로 직접 본다.**
-3. `OUT/script.json` 을 고쳐 쓴다. 구조는 `{title, scenes:[{narration, emphasis, media:[0부터]}], hashtags, post_caption}` 이다. 규칙:
+2. `OUT/media/*_preview.jpg` 와 `OUT/media/mNN_sheet.jpg`(영상마다 시각이 적힌 장면 모음)를 **Read 로 직접 본다.**
+3. `OUT/script.json` 을 고쳐 쓴다. 구조는 `{title, scenes:[{narration, emphasis, media:[0부터], hints:[{media, near}]}], hashtags, post_caption}` 이다. 규칙:
    - 첫 장면은 2초 훅이다 (결론 먼저, 질문, 반전).
-   - 장면당 10~35자 구어체로 쓰고, 전체는 목표 길이 × 약 7음절이다.
+   - 처음부터 끝까지 한 사람이 이어서 말하는 이야기로 쓴다 (AI 음성이 여러 문장을 한 호흡으로 읽어 억양이 이어진다).
+   - 장면당 10~35자 구어체로 쓰고, 전체는 목표 길이 × 약 5.3음절이다 (말 속도 +10%, 쉼까지 넣어 실제로 잰 값).
+   - 말하는 내용이 보이는 순간을 장면 모음에서 찾아 `hints` 에 `{"media": 0, "near": 4.2}` (4.2초쯤 보이는 순간)로 적는다. 정확한 시작이 필요하면 `{"media": 0, "at": 4.2, "zoom": 1.3, "focus": [0.5, 0.4], "move": "in"}` 이다.
    - 보이는 것과 받은 정보만 말한다. 가격·효능·수치를 지어내지 않는다.
    - `emphasis` 는 6~12자로, 필요한 장면에만 넣고 **이모지는 넣지 않는다** (자막 폰트가 못 그린다).
    - `media` 는 장면당 1~3개다. 가장 먹음직스러운/눈에 띄는 컷을 첫 장면에 두고 모든 미디어를 한 번 이상 쓴다.
@@ -171,14 +176,14 @@ which ffmpeg
 ### F. 렌더와 검수
 ```bash
 python make_reel.py <미디어...> --info-json info.json --from-json OUT/script.json [--voice-dir VOICES] [--bgm bgm.mp3] [--fit 30] -o OUT
-ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -frames:v 1 OUT/contact.jpg
 ```
-- `contact.jpg` 를 Read 로 보고 자막 잘림, 오타, 강조 문구가 너무 긴지 확인한다. 문제가 있으면 script.json 을 고쳐 다시 렌더한다.
+- **자동 검수**: 엔진이 완성본을 끝까지 다시 보며 멈춘 화면·번쩍임·떨림·검은 화면·말 중간 컷·자막 속도·음량을 잰다. 마지막 줄이 `검수 통과` 가 아니면 `OUT/report.md` 에서 시각과 이유를 읽고 고친다.
+- `OUT/contact.jpg`(자동으로 만들어짐)를 Read 로 보고 자막 오타, 말과 화면이 맞는지, 강조 문구가 너무 긴지 확인한다. 문제가 있으면 script.json 의 대사·`hints`·`media` 를 고쳐 다시 렌더한다. 소재 분석은 저장돼 있어 두 번째부터 빠르다.
 - **초안 먼저 (선택)**: 사용자가 "확인하고" 를 원하거나 장면이 많으면 `--draft`(540p 프록시, 수 배 빠름)로 먼저 만들어 contact.jpg 를 확인하고, 괜찮으면 `--draft` 없이 본편을 렌더한다. 초안 파일은 올리지 않는다.
 - **표지**: 기본으로 0초 프레임(제목이 0초부터 보임)이 표지다. 첫 장면이 훅이어야 표지도 좋아진다. 다른 장면을 원하면 `--cover-at 초`.
 - **휴대폰 확인**: 결과를 보낼 때 "휴대폰에서 소리 켜고 한 번 보세요 — 자막 크기·음량·첫 2초 훅" 을 한 줄로 권한다. 자막과 목소리가 어긋난다고 하면 `--align whisper` 또는 `--jcut 0` 을 확인한다.
 - **추가 옵션** (사용자가 원하거나 CLAUDE.md 스타일에 있을 때): `--aspect both`(유튜브 16:9 함께, `caption_youtube.txt` 해시태그 2개), `--outro`(모션 그래픽 엔딩 카드 · `--outro remotion` 은 `review-reels/motion` 에서 `npm install` 한 뒤), `--look warm|natural|cool|vivid|film|mono` 또는 `--lut 파일.cube`(시리즈 색감 통일), `--watermark "@아이디"`(모든 화면), `--jcut 0.15`(다음 장면 목소리가 먼저).
-- 멈춘 화면 검사: `ffmpeg -i OUT/reel.mp4 -vf freezedetect=n=0.003:d=0.5 -an -f null -` 에 `freeze_start` 가 나오면 그 컷의 원본이 모자란 것이다. 엔진은 짧은 컷을 0.6배속까지 늘려 쓰므로, 그래도 멈추면 장면 클립을 더 길게 잘라 다시 렌더한다 (클립에 미리 슬로모션을 걸어 두면 엔진 감속과 겹쳐 너무 느려진다).
+- 로그에 `화면이 모자라 …번 소재로 이어 붙였습니다` 가 나오면 그 장면의 클립이 말보다 짧은 것이다. 장면의 `media` 에 어울리는 소재를 더 넣거나 더 긴 클립을 쓴다 (클립에 미리 슬로모션을 걸어 두지 않는다. 엔진이 느린 화면을 부드럽게 만든다).
 - Higgsfield 에 대사를 보낼 때는 돌아온 `params.prompt` 를 대본과 글자 단위로 비교한다. 다르면 그 작업은 버리고 바로 다시 보낸다.
 - **길이 맞추기 (`--fit 초`)**: "30초로 줄여줘", "배속해서 ○초로" 같은 요청에 쓴다. 문장 사이 쉼을 줄이고, 그래도 길면 목소리를 빠르게(최대 1.35배) 하고, 영상은 같은 장면을 그만큼 배속해 내용을 잘라내지 않는다. 로그의 `○초에 맞춤: … 목소리 ×배 · 영상 ×배속` 을 사용자에게 알린다. 목소리가 1.25배를 넘으면 빠르게 들릴 수 있으니 대사를 줄이는 방법도 함께 제안한다. 대사를 새로 만들 필요가 없어 Higgsfield 음성도 다시 생성하지 않는다.
 - (선택) 바이럴 예측은 크레딧이 드므로 동의를 받는다:
@@ -218,16 +223,22 @@ ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -fr
 - `getAnalyticsDataByMetrics(brandId, from, to, metrics)` 로 조회수·도달·저장·평균 시청 시간을 가져온다.
 - 관리표(시트/Notion)에 적고, 잘된 훅·길이 패턴을 다음 대본 제안에 반영한다.
 
-### J. 긴 영상 → 쇼츠 여러 개 ("이 영상으로 쇼츠 5개", "하이라이트 뽑아줘")
-1. `python make_shorts.py 원본.mp4 -o OUT --list-only [--min 15 --max 45]` → `OUT/candidates.json` (구간·점수·`first_line`·`text`).
-   받아쓰기는 faster-whisper 가 있을 때만 들어간다. 없으면 쉼 기준 구간만 나오고 자막도 없다는 점을 알린다.
-2. Claude 가 후보의 대사(`text`)를 읽고 **훅이 가장 강한 구간**(결론·반전·질문으로 시작하는 곳)을 고른다. 각 구간의 `title`(14자 이내 훅 문구)을 쓴다.
-   대사가 없으면 점수 순서대로 고르고, 원하면 `OUT/_analysis/media/*_key*.jpg` 를 보고 판단한다.
-3. `picks.json` = `[{"start": 12.3, "end": 41.0, "title": "…"}]` 를 만들고
-   `python make_shorts.py 원본.mp4 -o OUT --pick picks.json [--cut-silence 0.3] [--copy-cuts] [--aspect both] [--draft]` 로 만든다.
-   - 말하는 영상이면 `--cut-silence 0.3`(0.3초 넘는 무음 점프컷)을 권한다. 음악·현장음 위주 영상에는 쓰지 않는다.
-   - 화면에 이미 자막이 박힌 영상은 `--frame fit`(블러 배경 위 전체)을 쓴다. 세로로 자르면 박힌 자막이 잘린다.
-4. 결과마다 초당 1장 contact 를 만들어 얼굴이 화면 밖으로 나가지 않는지 확인하고, 가장 좋은 3편을 먼저 올리자고 제안한다.
+### J. 말하는 영상 · 몽타주 · 쇼츠 (리뷰가 아닌 영상)
+```bash
+cd review-reels
+python auto_edit.py <폴더 또는 파일들> --plan-only -o OUT [--mode talk|montage|shorts] [--words "이름, 상품명"] [--bgm 음악.mp3] [--length 30] [--count 5]
+python auto_edit.py <같은 소재> --edit OUT/edit.json -o OUT [같은 옵션] [--draft]
+```
+1. `--plan-only` 로 계획을 세우고 출력된 목록과 `OUT/edit.json` 을 읽는다. 그다음 아래처럼 다듬는다.
+   - **말하는 영상** (`sentences`): `text` 의 받아쓰기 오류를 문맥으로 고친다 (자막이 된다). `keep` 으로 남길 문장을, 줄 순서로 이야기 순서를 정한다. 낱말을 지우면 그 말이 영상에서도 잘린다. `broll` 은 말 위에 얹을 설명 화면이다.
+   - **몽타주** (`shots`): `OUT/media/mNN_sheet.jpg` 를 Read 로 보고 소재·`from`·`length`·순서를 다듬는다. 음악이 있으면 길이는 박자에 맞춰 조금 바뀐다.
+   - **쇼츠** (`picks`): 대사(`text`)를 읽고 **훅이 가장 강한 구간**(결론·반전·질문으로 시작하는 곳)에 `use` 를 켜고, `start`/`end` 와 `title`(12자 안팎 훅)을 정한다.
+2. 사람 이름·상호·상품명이 나오면 사용자 메시지나 화면 글자에서 찾아 `--words` 로 준다 → 받아쓰기와 자막이 그 표기로 맞춰진다. 확실하지 않은 이름은 묻는다.
+3. `--edit` 로 렌더하고 F 의 자동 검수와 `contact.jpg` 로 확인한다. 쇼츠는 `short_NN.mp4` 마다 업로드 정보(`short_NN.json`)가 따로 있어 하나씩 예약할 수 있다. 여러 편이면 가장 좋은 3편을 먼저 올리자고 제안한다.
+- 화면에 자막이 이미 박혀 있으면 엔진이 겹쳐 넣지 않고 글자가 잘리지 않게 틀을 잡는다. 옆으로 누운 영상은 로그에 안내가 나오며 `--turn` 으로 세운다.
+- 몽타주는 현장 소리를 살린다. 이름이나 아이 목소리가 들리면 `--mute` 를 권한다.
+- 원본 화질 그대로 자른 컷(`--copy-cuts`)이 필요하거나 최소·최대 길이를 정할 때는 `make_shorts.py` 를 쓴다 (`--list-only` → `--pick picks.json`).
+- **이 방식들의 소재는 외부 서비스로 보내지 않는다** (가족·얼굴·목소리). MCP 로 보정이 필요하면 먼저 묻는다.
 - 본인이 찍었거나 쓸 권리가 있는 영상에만 쓴다. 다른 사람 영상(유튜브 다운로드 등)은 만들지 않는다.
 
 ## 3. 반드시 지킬 것
@@ -242,7 +253,7 @@ ffmpeg -loglevel error -y -i OUT/reel.mp4 -vf "fps=1,scale=180:320,tile=8x4" -fr
 - `speech.platform.bing.com` (edge-tts)
 - `raw.githubusercontent.com` (폰트)
 - `cdn.higgsfield.ai`, `d1xarpci4ikg0w.cloudfront.net` (Higgsfield 결과 다운로드)
-- `huggingface.co` 와 모델 파일 서버 (Whisper 모델 첫 다운로드) → 막히면 말소리 구간 방식으로 자동 대체
+- `huggingface.co` 와 모델 파일 서버 (Whisper 모델 첫 다운로드) → 막히면 말소리 구간 방식으로 자동 대체 (말하는 영상은 쉼만 보고 편집하고 자막은 없음)
 
 막히면 대체 경로로 계속 진행한다 (무음+자막, 시스템 폰트, 로컬 음성). 그리고 `get_environment` 를 확인한 뒤 해당 호스트 추가를 한 번만 제안한다 (`update_environment` / `create_environment`).
 사용자 PC 의 Claude Code 에서는 보통 막히지 않는다.

@@ -87,6 +87,9 @@ def main() -> int:
     v.add_argument("--outro", nargs="?", const="on", default="off", choices=["off", "on", "remotion"],
                    help="모션 그래픽 엔딩 카드 (상품명·별점·가격·저장하고 팔로우). remotion = Remotion 으로 렌더")
     v.add_argument("--outro-seconds", type=float, default=2.2)
+    v.add_argument("--stabilize", default="auto", choices=["auto", "off"], help="손떨림 보정 (기본 auto)")
+    v.add_argument("--match", default="auto", choices=["auto", "off"], help="다른 컷보다 눈에 띄게 어둡거나 밝은 컷만 살짝 맞춤 (기본 auto)")
+    v.add_argument("--turn", default="", metavar="각도", help="옆으로 누운 영상 세우기: 90 (전부) 또는 1:90,3:270 (소재 번호:시계 방향 각도)")
     v.add_argument("--outro-cta", default="저장하고 팔로우", help="엔딩 카드 버튼 문구")
     args = ap.parse_args()
 
@@ -111,7 +114,7 @@ def main() -> int:
         "aspect": args.aspect, "quality": "draft" if args.draft else "final", "cover_at": args.cover_at,
         "jcut": args.jcut, "align": args.align, "voice_clean": args.voice_clean, "look": args.look,
         "lut": args.lut, "watermark": args.watermark, "outro": args.outro, "outro_seconds": args.outro_seconds,
-        "outro_cta": args.outro_cta,
+        "outro_cta": args.outro_cta, "stabilize": args.stabilize, "match": args.match, "turn": args.turn,
     })
 
     def progress(frac, msg=""):
@@ -142,7 +145,7 @@ def main() -> int:
     print(f"   자막: {res['srt']} · {res['vtt'].name}\n   게시글: {res['caption']}")
     if res.get("caption_youtube"):
         print(f"   유튜브 설명: {res['caption_youtube']}")
-    print(f"   업로드 정보: {res['publish']}")
+    print(f"   업로드 정보: {res['publish']}\n   한눈에 보기: {res['contact']}\n   편집 리포트: {res['report']}  ({res['qc']['summary']})")
     return 0
 
 

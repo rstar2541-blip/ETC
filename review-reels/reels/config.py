@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
@@ -58,7 +59,9 @@ VOICES = {
 CATEGORIES = {"food": "음식", "product": "제품", "goods": "굿즈", "etc": "기타"}
 TONES = {"friendly": "친근하게", "honest": "솔직담백", "energetic": "텐션 업"}
 
-DEFAULT_MODEL = "claude-opus-5-5"
+MODES = {"auto": "알아서", "review": "리뷰 (대본 + AI 음성)", "talk": "말하는 영상 컷편집", "montage": "몽타주", "shorts": "쇼츠 여러 개"}
+
+DEFAULT_MODEL = "claude-opus-5-6"      # 대본을 쓰는 Claude (바꾸려면 Options.model)
 
 
 @dataclass
@@ -141,6 +144,18 @@ class Options:
     outro: str = "off"             # 엔딩 카드(모션 그래픽): off | on(내장) | remotion
     outro_seconds: float = 2.2
     outro_cta: str = "저장하고 팔로우"
+    stabilize: str = "auto"        # 손떨림 보정: auto | off
+    match: str = "auto"            # 다른 컷보다 눈에 띄게 어둡거나 밝은 컷만 살짝 맞춤: auto | off
+    # ---- 자동 편집 (auto_edit.py · 폴더 · 웹 화면)
+    mode: str = "auto"             # auto(소재를 보고 정함) | review(대본+AI 음성) | talk(말하는 영상 컷편집) | montage | shorts
+    title: str = ""                # 화면 제목. 비우면 알아서 정한다
+    pace: str = "natural"          # 말 사이 쉼: calm | natural | fast | none(쉼은 그대로)
+    fillers: bool = True           # 군말('음…')과 다시 말한 부분 빼기
+    style: str = "auto"            # 몽타주: auto | beat(음악 박자) | live(노래·공연 소리) | natural(현장음)
+    sound: str = "auto"            # 몽타주의 현장 소리: auto(살림) | off
+    turn: str = ""                 # 옆으로 누운 영상 세우기: "90"(전부) 또는 "1:90, 3:270"(소재 번호:시계 방향 각도)
+    count: int = 5                 # 쇼츠 개수
+    words: str = ""                # 영상에 나오는 이름·상품명 (쉼표로 나눔). 받아쓰기와 자막 표기를 이대로 맞춘다
 
     @classmethod
     def from_dict(cls, d: dict) -> "Options":
@@ -154,7 +169,8 @@ class Options:
             ("rate", int, -30, 50),
             ("original_audio", float, 0.0, 1.0),
             ("bgm_volume", float, 0.0, 1.0),
-            ("fit_seconds", float, 0.0, 90.0),
+            ("fit_seconds", float, 0.0, 600.0),
+            ("count", int, 1, 40),
             ("cover_at", float, 0.0, 600.0),
             ("jcut", float, 0.0, 0.4),
             ("outro_seconds", float, 1.2, 5.0),
@@ -176,14 +192,21 @@ class Options:
             ("voice_clean", {"auto", "on", "off"}),
             ("look", set(LOOKS)),
             ("outro", {"off", "on", "remotion"}),
+            ("stabilize", {"auto", "off"}),
+            ("match", {"auto", "off"}),
+            ("mode", set(MODES)),
+            ("pace", {"calm", "natural", "fast", "none"}),
+            ("style", {"auto", "beat", "live", "natural"}),
+            ("sound", {"auto", "off"}),
         ):
             if d.get(key) in allowed:
                 setattr(o, key, d[key])
-        for key in ("lut", "watermark", "outro_cta"):
+        for key in ("lut", "watermark", "outro_cta", "title", "turn", "words"):
             if d.get(key) not in (None, ""):
                 setattr(o, key, str(d[key]))
-        if "show_title" in d:
-            o.show_title = str(d["show_title"]).lower() in ("1", "true", "on", "yes")
+        for key in ("show_title", "fillers"):
+            if key in d:
+                setattr(o, key, str(d[key]).lower() in ("1", "true", "on", "yes"))
         if d.get("bgm"):
             o.bgm = str(d["bgm"])
         if d.get("voice_dir"):
@@ -194,6 +217,20 @@ class Options:
 
     def to_dict(self) -> dict:
         return asdict(self)
+
+    def terms(self) -> list[str]:
+        """알려 준 이름·상품명 목록."""
+        return [t for t in (" ".join(x.split()) for x in re.split(r"[,;/|·\n]+", self.words)) if t]
+
+    def turns(self, n: int) -> dict[int, int]:
+        """{소재 번호(0부터): 시계 방향 90도 횟수}"""
+        out = {}
+        for part in re.split(r"[,;/\s]+", self.turn.strip()):
+            m = re.fullmatch(r"(?:(\d+)[:=])?(\d+)", part)
+            if m and int(m[2]) % 90 == 0:
+                q = int(m[2]) // 90 % 4
+                out.update({int(m[1]) - 1: q} if m[1] else {k: q for k in range(n)})
+        return {k: q for k, q in out.items() if q}
 
     def canvases(self) -> list[Canvas]:
         names = ["9:16", "16:9"] if self.aspect == "both" else [self.aspect]

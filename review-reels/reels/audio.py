@@ -166,3 +166,40 @@ def clean_voice(src: Path, out: Path, mode: str = "auto", target_lufs: float = -
     tmp.unlink(missing_ok=True)
     return {"duration": ff.duration_of(out), "denoised": denoise, "shortened": round(shortened, 2),
             "gain": round(gain, 1), "noise_floor": round(floor, 1)}
+
+
+def _lag(x: np.ndarray, y: np.ndarray, most: int = 6000) -> int:
+    """y 가 x 보다 몇 샘플 늦은지 (0~most). 가장 소리가 큰 10초로 잰다."""
+    n = min(len(x), len(y), SR * 10)
+    if n < SR // 4:
+        return 0
+    e = np.convolve(np.abs(x[:: SR // 10]), np.ones(max(1, n // (SR // 10))), mode="valid")
+    a = min(int(np.argmax(e)) * (SR // 10), min(len(x), len(y)) - n) if len(e) else 0
+    c = np.fft.irfft(np.fft.rfft(x[a:a + n], 2 * n).conj() * np.fft.rfft(y[a:a + n], 2 * n))[:most]
+    k = int(np.argmax(c))
+    return k if c[k] > 0 else 0
+
+
+def tidy_track(src: Path, out: Path, mode: str = "auto") -> dict:
+    """말하는 영상의 소리를 길이 그대로 다듬는다: 저음 울림 빼기 → 잡음 줄이기(있을 때만) → 크고 작은 차이 줄이기.
+
+    화면과 맞아야 하므로 한 샘플도 밀리지 않게 원본 길이로 맞춘다."""
+    x = decode(src, SR, 1)
+    db = frame_db(x, SR)
+    floor, peak = noise_stats(db)
+    denoise = mode == "on" or (mode == "auto" and floor > -62 and 8 < peak - floor < 52)
+    got = ff.loudness(x, SR) if len(x) > SR // 2 else None
+    gain = float(np.clip(-18.0 - got[0], -12, 24)) if got else 0.0
+    af = ["highpass=f=75"]
+    if denoise:
+        af.append(f"afftdn=nr={12 if peak - floor > 30 else 9}:nf={max(-80.0, min(-25.0, floor)):.0f}:tn=1")
+    af.append(f"volume={gain:.2f}dB")
+    af.append("acompressor=threshold=-20dB:ratio=2:attack=8:release=140:knee=6")
+    pad = np.concatenate([np.asarray(x, np.float32), np.zeros(8192, np.float32)])
+    raw = ff.run(["-f", "f32le", "-ar", str(SR), "-ac", "1", "-i", "pipe:0", "-af", ",".join(af), "-f", "f32le", "-ar", str(SR),
+                  "-ac", "1", "pipe:1"], capture=True, input=pad.tobytes())
+    y = np.frombuffer(raw, np.float32)
+    y = y[_lag(x, y):]                                   # 잡음 제거 필터가 늦춘 만큼(약 25ms) 되돌린다
+    y = y[: len(x)] if len(y) >= len(x) else np.pad(y, (0, len(x) - len(y)))
+    encode(y, out)
+    return {"denoised": denoise, "noise_floor": round(floor, 1), "gain": round(gain, 1)}
