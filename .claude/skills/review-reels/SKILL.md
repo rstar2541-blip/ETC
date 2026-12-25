@@ -1,6 +1,6 @@
 ---
 name: review-reels
-description: 사진/영상만 넣으면 알아서 편집하는 릴스 도구(음식·제품·굿즈 리뷰 = 대본 + AI 음성 + 자막, 말하는 영상 컷편집, 여행·공연·일상 몽타주, 긴 영상 → 쇼츠)를 쓰고, 연결된 MCP(Higgsfield 음성·음악·바이럴 예측, Adobe 사진 보정, Google Drive·Sheets 보관·콘텐츠 관리표, Metricool 예약·성과, Notion 기록, Spotify 음원 아이디어, Google Calendar 일정)를 단계별로 알맞게 쓰는 작업 순서. 사용자가 리뷰 릴스·숏폼·쇼츠·브이로그·몽타주를 만들거나 영상을 편집해 달라고 하거나, 만든 릴스를 저장·업로드 예약·성과 확인하려 할 때 사용한다.
+description: 사진/영상만 넣으면 알아서 편집하는 릴스 도구(음식·제품·굿즈 리뷰 = 대본 + AI 음성 + 자막, 말하는 영상 컷편집, 여행·공연·일상 몽타주, 긴 영상 → 쇼츠)를 쓰고, 내 그래픽카드로 도는 무료 AI freefield(배경음악·사진 선명하게·누끼·사진 움직임)와 연결된 MCP(Adobe 사진 보정, Google Drive·Sheets 보관·콘텐츠 관리표, Metricool 예약·성과, Notion 기록, Spotify 음원 아이디어, Google Calendar 일정)를 단계별로 알맞게 쓰는 작업 순서. 사용자가 리뷰 릴스·숏폼·쇼츠·브이로그·몽타주를 만들거나 영상을 편집해 달라고 하거나, 만든 릴스를 저장·업로드 예약·성과 확인하려 할 때 사용한다.
 argument-hint: "[폴더이름] [가격·별점·한줄 의견 등 자유롭게]"
 ---
 
@@ -36,7 +36,7 @@ argument-hint: "[폴더이름] [가격·별점·한줄 의견 등 자유롭게]"
 **도구 위치**: 작업 폴더에 `review-reels/` 가 없으면(다른 폴더에서 이 스킬을 불렀을 때) `~/Documents/ETC`, `~/문서/ETC` 순서로 찾는다. 그래도 없으면 ETC 폴더 위치를 묻는다.
 
 핵심 엔진은 이 저장소의 `review-reels/`(로컬 Python + ffmpeg)다. MCP 는 **엔진이 못 하는 일**에만 붙인다:
-소재 찾기, 사진 보정, 고급/내 목소리 음성, 저작권 안전 음악, 바이럴 예측, 클라우드 보관, 기록, 인스타 예약, 성과 분석.
+소재 찾기, 사진 보정, 저작권 안전 음악, 클라우드 보관, 기록, 인스타 예약, 성과 분석.
 MCP 가 없거나 실패하면 그 단계는 기본 엔진으로 넘어가고 사용자에게 한 줄로 알린다. 작업을 멈추지 않는다.
 
 MCP 도구는 지연 로딩이다. 쓰기 직전에 `ToolSearch` 로 `select:<도구이름>` 을 불러온다.
@@ -74,21 +74,22 @@ which ffmpeg
 ```
 
 필요한 단계에서만 상태를 확인한다 (미리 전부 부르지 않는다):
-- Higgsfield 를 쓸 때: `mcp__Higgsfield__balance` (크레딧, 플랜)
+- freefield 를 쓸 때: `python -m reels.freefield status` (켜져 있는지, 쓸 수 있는 기능). 없으면 없는 대로 진행한다 → K
 - 인스타 예약을 할 때: `mcp__Metricool_Social_Media_Management__getBrandSettings` → `blogId`, `timezone`, 인스타 연결 여부.
   "social network connected yet" 오류면 응답에 있는 연결 링크를 사용자에게 주고 예약 단계만 건너뛴다.
 
-## 1. 단계별 MCP 배치
+## 1. 단계별 도구 배치
 
-| 단계 | 기본 (무료·로컬) | MCP 로 강화 | 언제 쓰나 |
+| 단계 | 기본 (무료·로컬) | 더 좋게 | 언제 쓰나 |
 |---|---|---|---|
 | 소재 | 첨부 파일·로컬 경로 | Google Drive `search_files` | "드라이브에 있는 ○○ 사진으로" |
 | 콘텐츠 큐 | CLI 옵션 | Google Sheets `get_values`/`append_values` | 여러 상품을 줄줄이 만들 때 |
-| 사진 보정 | 그대로 | Adobe `image_apply_auto_tone`, `image_remove_background`, `image_auto_straighten` / Higgsfield `upscale_image` | 어둡다·누끼·기울어짐·저화질 |
+| 사진 보정 | 그대로 | Adobe `image_apply_auto_tone`, `image_remove_background`, `image_auto_straighten` / freefield `upscale`(선명하게 크게), `cutout`(누끼) | 어둡다·누끼·기울어짐·저화질 |
 | 대본 | 템플릿 | **Claude 가 직접** 프레임을 보고 작성 (API 키 불필요) | 항상 |
-| 음성 | edge-tts (무료) | Higgsfield `generate_audio_batch` (`qwen_audio_tts`, `language: ko`), 내 목소리 `create_voice` / 녹음 음성은 Adobe `media_enhance_speech` | 더 자연스러운 목소리, 내 목소리 |
-| 배경음악 | 없음/사용자 파일 | Higgsfield `elevenlabs_music_v2_5` (instrumental) / Spotify `search` → 인스타 음원 | 저작권 걱정 없는 BGM, 유행 음원 |
-| 검수 | 엔진이 자동으로 잼 + `contact.jpg` 눈으로 확인 | Higgsfield `virality_predictor` | 올리기 전 훅·이탈 점검 |
+| 음성 | edge-tts (무료) | 직접 녹음하거나 다른 서비스에서 만든 파일(`--voice-dir`), 잡음이 심하면 Adobe `media_enhance_speech` | 내 목소리, 더 자연스러운 목소리 |
+| 배경음악 | 없음/사용자 파일 | freefield `music` / Spotify `search` → 인스타 음원 | 저작권 걱정 없는 BGM, 유행 음원 |
+| 사진 움직임 | 확대·이동 (엔진) | freefield `move` | 멈춘 사진에 입체적인 카메라 움직임 |
+| 검수 | 엔진이 자동으로 잼 + `contact.jpg` 눈으로 확인 | Claude 가 첫 2초 훅 점검 (F) | 올리기 전 |
 | 보관 | 로컬 폴더 | Google Drive `create_file` | 항상 권장 |
 | 기록 | — | Google Sheets 또는 Notion `notion-create-pages` | 사용자가 고른 곳 하나만 |
 | 예약 | 수동 업로드 | Metricool `getBestTimeToPostByNetwork` → `createScheduledPost` | 인스타 연결돼 있을 때 |
@@ -147,29 +148,23 @@ which ffmpeg
    - 마지막 장면은 저장·팔로우 유도다. 협찬이면 `post_caption` 첫 줄에 `[광고]`, 해시태그에 `#광고` 를 넣는다.
    - **자막 표기와 읽는 소리가 다를 때** (`인텔® 코어™ 시리즈 3` → "시리즈 쓰리", `16:10` → "십육 대 십", `USB-C` → "유에스비 씨"):
      장면에 `"speak": "<읽을 문장>"` 을 넣는다. 음성은 `speak` 로 만들고, 자막은 `narration` 그대로 나온다.
-     이 장면은 글자 수에 비례해 자막 타이밍을 나눈다. `narration.json` 에는 `speak` 문장이 들어가므로 Higgsfield 음성도 그대로 쓰면 된다.
+     이 장면은 글자 수에 비례해 자막 타이밍을 나눈다. `narration.json` 에는 `speak` 문장이 들어가므로 외부 음성도 이 문장으로 만들면 된다.
    - **자막에서 끊기면 안 되는 말** (공식 제품명 등)은 단어 사이 공백을 NBSP(` `)로 쓴다. 그러면 한 자막 안에 함께 나온다. 길면 두 줄로 나뉘지만 같은 자막이다.
 4. 사용자가 "대본 먼저" 를 원했으면 표로 보여 주고 확인받는다. 아니면 바로 렌더하고, 결과와 함께 대본을 보여 준다. `OUT/narration.json` 은 저장할 때 자동으로 다시 만들어진다.
 
 ### D. 음성
 - **기본**: 아무것도 안 하면 edge-tts(선희/인준/현수)를 쓴다. 무료이고 단어 타이밍 자막이 가장 정확하다.
-- **Higgsfield 음성** (더 자연스러운 톤, 감정 지시, 내 목소리):
-  1. `balance` 를 확인하고, `estimate_audio_cost` 로 장면 1개 비용을 구한다. 그 값에 장면 수를 곱해 사용자에게 알리고 **동의를 받는다.** 응답에 `unlim_choice` 가 오면 그대로 사용자에게 묻는다.
-  2. 먼저 첫 장면 하나만 `generate_audio` 로 만들어 들려준다 (위젯에서 재생된다). 목소리·톤이 괜찮다고 하면 나머지를 `generate_audio_batch` 로 만든다.
-     요청 하나 = `narration.json` 의 한 줄이고, `index` 는 장면 번호다:
-     `{"model": "qwen_audio_tts", "prompt": "<text>", "voice_type": "preset", "voice_id": "<list_voices 의 id>", "language": "ko", "instruction": "밝고 친근한 리뷰 말투, 약간 빠르게", "speech_rate": 1.1, "format": "mp3"}`
-     qwen 이 그 프리셋 id 를 거절하면 기본 음성 모델 `seed_audio` 로 바꾼다 (같은 `voice_type`/`voice_id`, `"speech_rate": 10`, `"format": "mp3"`).
-     12개를 넘으면 나눠서 보낸다. 시간 초과가 나도 **바로 재전송하지 않는다** (job id 부터 확인).
-  3. `jobs_wait` 를 부르고, 결과 URL 을 `curl -L -o VOICES/<장면번호 두 자리>.mp3` 로 받는다.
-  4. `python make_reel.py ... --from-json OUT/script.json --voice-dir VOICES -o OUT` 로 렌더한다. 파일이 없는 장면은 edge-tts 로 채워지고, 앞뒤 무음은 자동으로 잘린다.
+- **다른 AI 음성이나 직접 녹음** (더 자연스러운 톤, 내 목소리):
+  1. `OUT/narration.json` 의 문장을 장면마다 한 파일씩 `VOICES/01.mp3, 02.mp3 …` 로 준비한다. 사용자가 직접 녹음하거나, 사용자가 쓰는 음성 서비스(ElevenLabs 등)에서 만든 파일이다. 유료 서비스면 비용을 먼저 알린다.
+  2. `python make_reel.py ... --from-json OUT/script.json --voice-dir VOICES -o OUT` 로 렌더한다. 파일이 없는 장면은 edge-tts 로 채워지고, 앞뒤 무음은 자동으로 잘린다.
      외부 음성은 자동으로 정리된다 (`--voice-clean auto`): 잡음이 있으면 잡음 제거 → 0.3초 넘는 쉼 줄이기 → 장면끼리 음량 -16 LUFS 로 맞추기. 로그의 `잡음 제거 · 긴 쉼 … 줄임 · 음량 …dB` 를 사용자에게 한 줄로 알린다.
      외부 음성은 단어 타이밍이 없으므로 자막은 `--align auto` 로 맞춘다: faster-whisper 가 있으면 Whisper(대본을 힌트로 받아써서 고유명사도 맞춤), 없으면 말소리 구간 비례(글자 수 비례보다 약 3배 정확).
-  - **내 목소리**: `create_voice` 위젯으로 녹음·업로드하게 하고, 만들어진 element id 를 `voice_type: "element"` 로 쓴다.
-  - **직접 녹음한 내레이션**: `VOICES/01.mp3…` 로 두면 엔진이 잡음 제거·쉼 줄이기·음량 맞추기를 한다. 잡음이 아주 심하면(공사장·바람) Adobe `media_enhance_speech` 로 먼저 다듬은 파일을 쓴다.
+  - 녹음 잡음이 아주 심하면(공사장·바람) Adobe `media_enhance_speech` 로 먼저 다듬은 파일을 쓴다.
 - 웹 화면을 쓰는 사용자에게는 같은 파일을 2단계 "내 목소리 / 다른 AI 음성 파일" 칸에 올리라고 안내한다.
 
 ### E. 배경음악
-- 저작권 안전 BGM: Higgsfield `generate_audio` 에 `{"model": "elevenlabs_music_v2_5", "prompt": "upbeat lo-fi, cafe, light percussion", "duration": <영상 길이+2>, "force_instrumental": true}` 를 보낸다. 크레딧 동의 후 받아서 `--bgm` 으로 넣는다. 말소리 구간에서는 자동으로 작아진다.
+- 저작권 걱정 없는 BGM: freefield 가 켜져 있으면 `python -m reels.freefield music "upbeat lo-fi, cafe, light percussion" --seconds <영상 길이+2> -o bgm.wav` 로 만들어 `--bgm` 으로 넣는다 (무료, 영어 설명이 가장 정확하다). 말소리 구간에서는 자동으로 작아진다. 몽타주는 컷이 이 음악의 박자에 맞춰진다.
+- freefield 가 없으면 사용자가 가진 음원 파일을 쓰거나 BGM 없이 만들고 인스타 음원을 얹는다.
 - 인스타 유행 음원: Spotify `search` 로 분위기에 맞는 후보를 찾아 링크와 함께 보여 준다. 사용자가 고르면 BGM 없이 렌더하고, 예약할 때 `--ig-audio "곡명 아티스트"` 를 붙인다 (인스타 **비즈니스 계정**만 가능).
 - 출처를 모르는 음악 파일은 넣지 않는다.
 
@@ -184,12 +179,8 @@ python make_reel.py <미디어...> --info-json info.json --from-json OUT/script.
 - **휴대폰 확인**: 결과를 보낼 때 "휴대폰에서 소리 켜고 한 번 보세요 — 자막 크기·음량·첫 2초 훅" 을 한 줄로 권한다. 자막과 목소리가 어긋난다고 하면 `--align whisper` 또는 `--jcut 0` 을 확인한다.
 - **추가 옵션** (사용자가 원하거나 CLAUDE.md 스타일에 있을 때): `--aspect both`(유튜브 16:9 함께, `caption_youtube.txt` 해시태그 2개), `--outro`(모션 그래픽 엔딩 카드 · `--outro remotion` 은 `review-reels/motion` 에서 `npm install` 한 뒤), `--look warm|natural|cool|vivid|film|mono` 또는 `--lut 파일.cube`(시리즈 색감 통일), `--watermark "@아이디"`(모든 화면), `--jcut 0.15`(다음 장면 목소리가 먼저).
 - 로그에 `화면이 모자라 …번 소재로 이어 붙였습니다` 가 나오면 그 장면의 클립이 말보다 짧은 것이다. 장면의 `media` 에 어울리는 소재를 더 넣거나 더 긴 클립을 쓴다 (클립에 미리 슬로모션을 걸어 두지 않는다. 엔진이 느린 화면을 부드럽게 만든다).
-- Higgsfield 에 대사를 보낼 때는 돌아온 `params.prompt` 를 대본과 글자 단위로 비교한다. 다르면 그 작업은 버리고 바로 다시 보낸다.
-- **길이 맞추기 (`--fit 초`)**: "30초로 줄여줘", "배속해서 ○초로" 같은 요청에 쓴다. 문장 사이 쉼을 줄이고, 그래도 길면 목소리를 빠르게(최대 1.35배) 하고, 영상은 같은 장면을 그만큼 배속해 내용을 잘라내지 않는다. 로그의 `○초에 맞춤: … 목소리 ×배 · 영상 ×배속` 을 사용자에게 알린다. 목소리가 1.25배를 넘으면 빠르게 들릴 수 있으니 대사를 줄이는 방법도 함께 제안한다. 대사를 새로 만들 필요가 없어 Higgsfield 음성도 다시 생성하지 않는다.
-- (선택) 바이럴 예측은 크레딧이 드므로 동의를 받는다:
-  1. Higgsfield `media_upload(filename="reel.mp4")` → 받은 `upload_url` 로 `curl -X PUT --upload-file OUT/reel.mp4`.
-  2. `media_confirm(type="video")` → `virality_predictor(action="create", params={"model": "virality_predictor", "medias": [{"role": "video", "id": <media_id>}]})`.
-  3. 훅 점수가 낮으면 첫 장면 대사나 컷을 바꾸자고 제안한다.
+- **길이 맞추기 (`--fit 초`)**: "30초로 줄여줘", "배속해서 ○초로" 같은 요청에 쓴다. 문장 사이 쉼을 줄이고, 그래도 길면 목소리를 빠르게(최대 1.35배) 하고, 영상은 같은 장면을 그만큼 배속해 내용을 잘라내지 않는다. 로그의 `○초에 맞춤: … 목소리 ×배 · 영상 ×배속` 을 사용자에게 알린다. 목소리가 1.25배를 넘으면 빠르게 들릴 수 있으니 대사를 줄이는 방법도 함께 제안한다. 대사가 그대로라 외부 음성도 다시 만들 필요가 없다.
+- **올리기 전 훅 점검**: `contact.jpg` 와 `report.md` 로 첫 2초에 결론·질문·반전이 보이는지, 같은 화면이 4초 넘게 이어지는 곳이 없는지 본다. 약하면 첫 장면의 대사나 컷을 바꾸자고 제안한다.
 
 ### G. 보관과 기록
 - **Drive 보관**: 폴더 "리뷰 릴스"가 있는지 `search_files` 로 찾고, 없으면 `create_file(title, contentMimeType: "application/vnd.google-apps.folder")` 로 만든다.
@@ -241,10 +232,28 @@ python auto_edit.py <같은 소재> --edit OUT/edit.json -o OUT [같은 옵션] 
 - **이 방식들의 소재는 외부 서비스로 보내지 않는다** (가족·얼굴·목소리). MCP 로 보정이 필요하면 먼저 묻는다.
 - 본인이 찍었거나 쓸 권리가 있는 영상에만 쓴다. 다른 사람 영상(유튜브 다운로드 등)은 만들지 않는다.
 
+### K. freefield — 내 그래픽카드로 도는 무료 AI
+[freefield](https://github.com/neuregex/freefield)(MIT)는 공개 모델을 사용자 PC 에서 돌리는 도구다. 크레딧이 없고 소재가 밖으로 나가지 않는다.
+- **설치 (사용자 PC, 한 번)**: Windows 에서 `review-reels/install_freefield.bat` 더블클릭. NVIDIA RTX 20 시리즈(그래픽 메모리 8GB) 이상이 필요하고, 컴퓨터 메모리는 사진 기능만이면 16GB, 배경음악·효과음은 32GB, 카메라 움직임은 48GB 이상이어야 한다. 되는지만 볼 때는 `install_freefield.bat -CheckOnly`. 맞지 않으면 설치를 멈추고 이유를 알려 준다.
+- **클라우드 세션에는 그래픽카드가 없어 돌릴 수 없다.** 사용자 PC 의 세션에서 쓰거나, 사용자가 빌린 GPU 의 주소를 주면 `FREEFIELD_URL` 로 넣는다. 빌리는 비용을 먼저 알리고, 사진이 그 서버로 가므로 가족·아이가 나오는 소재는 보내지 않는다.
+```bash
+python -m reels.freefield status                                    # 켜져 있는지, 쓸 수 있는 기능
+python -m reels.freefield music "warm acoustic, cozy kitchen" --seconds 32 -o bgm.wav
+python -m reels.freefield sound "butter sizzling in a pan" --seconds 6 -o sfx.wav
+python -m reels.freefield upscale 사진.jpg -o 선명.png [--scale 4]
+python -m reels.freefield cutout 제품.jpg -o 누끼.png
+python -m reels.freefield move 사진.jpg --camera in -o 움직임.mp4        # in · out · left · right · up · down
+```
+- `upscale` 은 원본에 없던 질감과 글자를 그려 넣을 수 있다 (작고 흐린 사진일수록 심하다. 버터 사진에서 없던 갈라짐이 생기는 것을 확인함). 원본과 나란히 Read 로 보고, 제품이 달라 보이거나 성분표·가격·유통기한 글자가 바뀌었으면 쓰지 않는다. 배경·분위기 컷에는 괜찮다.
+- `music` 으로 만든 음악을 넣은 영상은 올릴 때 AI 표시를 켠다 (`--ai-label`). 음악 모델(MiniMax-Music3)의 사용 조건이 공개된 곳에 올릴 때 AI 로 만들었다고 밝히게 한다.
+- `move` 로 만든 클립은 리뷰 대상의 모양·글자가 바뀌지 않았는지 처음·가운데·끝 프레임을 보고, 바뀌었으면 버린다.
+- 리뷰 대상을 바꾸는 freefield 의 다른 앱(제품샷·배경 교체·부분 다시 그리기 등)은 리뷰·광고에 쓰지 않는다. 사람을 바꾸는 앱(얼굴 교체 등)은 아이와 다른 사람에게 쓰지 않는다.
+- **MiniMax H3 로 도는 것은 설치하지도 쓰지도 않는다.** 모델 사용 허가(MiniMax H3 Community License)가 한국·미국·영국·EU 를 제외하고, 만든 결과물을 쓰는 것도 막는다 (2026-12-25 확인). MiniMax H3 본체, Openjutsu, Imagination Studio 의 영상 기능, freefield 의 `h3-video`·`h3-photo`·`extend-video`·`reshoot` 이 해당한다. 사용자가 MiniMax 에서 한국 사용 허가를 따로 받았다고 하면 그때 다시 본다.
+
 ## 3. 반드시 지킬 것
 - **허위 리뷰 방지**: 사용자가 찍은 실제 사진·영상이 주인공이다. 리뷰 대상(제품·음식·장소)의 모양·색·크기·양·성능·상태를 AI 로 바꾸거나 없는 장면을 만들지 않는다 (고명·소스 추가, 광택·색 보정, 매장을 넓거나 붐비게, 손·사람 추가 모두 금지).
-- **AI 영상·이미지 생성은 보조로만**: 멈춘 사진에 카메라 움직임 주기, 대상이 나오지 않는 분위기 컷·전환, 표지 정리에만 쓴다. 단순한 확대·이동은 엔진이 무료로 한다. 순서는 `estimate_*` 로 실제 견적 → `balance` → 표(컷·모델·이유·크레딧·합계)로 보여 주고 승인 → 승인된 컷만 생성. 한 편 기본 상한은 100크레딧이고, 넘으면 줄이는 안을 함께 낸다. 결과에서 대상이 바뀌었거나 없는 것이 생겼으면 쓰지 않고, 프롬프트를 고쳐 한 번만 다시 만든다.
-- **비용**: Higgsfield 생성(음성·음악·업스케일·바이럴 예측)과 Adobe 편집 전에 예상 비용·개수를 알리고 동의를 받는다. 잔액이 모자라면 무료 기본 엔진으로 진행한다.
+- **AI 영상·이미지 생성은 보조로만**: 멈춘 사진에 카메라 움직임 주기, 대상이 나오지 않는 분위기 컷·전환, 표지 정리에만 쓴다. 단순한 확대·이동은 엔진이 한다. 결과에서 대상이 바뀌었거나 없는 것이 생겼으면 쓰지 않고, 프롬프트를 고쳐 한 번만 다시 만든다.
+- **비용**: 돈이나 크레딧이 드는 서비스(Adobe 편집, 빌린 GPU 등)를 쓰기 전에 무엇을 몇 개 만들고 얼마가 드는지 표로 알리고 승인받은 것만 한다. 승인이 없으면 무료 기본 엔진으로 진행한다.
 - **외부로 나가는 일**: Metricool 예약, Drive 공개 공유, 메일 발송, 시트·Notion 쓰기는 사용자가 요청했거나 확인한 경우에만 한다. 예약 기본값은 draft 다.
 - **표기**: 협찬·제공 리뷰는 `#광고/#협찬` 과 캡션 첫 줄 `[광고]` 를 넣는다. AI 음성·AI 생성 이미지를 썼으면 `--ai-label` (Instagram `isAiGenerated`) 를 권한다.
 - **음악 저작권**: 직접 만든 음원, 생성 음원, 인스타 음원만 쓴다.
@@ -254,7 +263,6 @@ python auto_edit.py <같은 소재> --edit OUT/edit.json -o OUT [같은 옵션] 
 원격 컨테이너는 네트워크 허용 목록이 있어 다음이 막힐 수 있다:
 - `speech.platform.bing.com` (edge-tts)
 - `raw.githubusercontent.com` (폰트)
-- `cdn.higgsfield.ai`, `d1xarpci4ikg0w.cloudfront.net` (Higgsfield 결과 다운로드)
 - `huggingface.co` 와 모델 파일 서버 (Whisper 모델 첫 다운로드) → 막히면 말소리 구간 방식으로 자동 대체 (말하는 영상은 쉼만 보고 편집하고 자막은 없음)
 
 막히면 대체 경로로 계속 진행한다 (무음+자막, 시스템 폰트, 로컬 음성). 그리고 `get_environment` 를 확인한 뒤 해당 호스트 추가를 한 번만 제안한다 (`update_environment` / `create_environment`).

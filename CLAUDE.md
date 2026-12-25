@@ -2,7 +2,7 @@
 
 ## 소통
 - 설명·보고는 **한국어**로 한다.
-- 음성(TTS·Higgsfield·ElevenLabs 등)은 **여자 목소리만** 쓴다. 기본은 edge-tts `female`(선희), 더 자연스러운 음성이 필요하면 여성 프리셋 중에서 고른다.
+- 음성(TTS·ElevenLabs·직접 녹음 등)은 **여자 목소리만** 쓴다. 기본은 edge-tts `female`(선희), 더 자연스러운 음성이 필요하면 여성 프리셋 중에서 고른다.
 
 ## 내 릴스 스타일 (review-reels 기본값)
 `/review-reels` 로 만들 때 아래 값을 기본 옵션으로 쓴다. 편집 방식(리뷰·말하는 영상·몽타주·쇼츠)이 달라도 같다. 사용자가 새로 정하면 이 표를 고친다 (시리즈마다 같은 템플릿 유지).
@@ -26,8 +26,11 @@
 - 2026-12: 엔진 재설계 — 결과물을 손보는 대신 도구를 고친다. 소재만 넣으면 편집하는 `auto_edit.py`(리뷰·말하는 영상·몽타주·쇼츠),
   모든 방식이 타임라인 하나를 쓰고 완성본을 스스로 검수한다. 결과가 아쉬우면 `edit.json`·`script.json` 을 고쳐 다시 만든다.
 
+- 2026-12: 힉스필드 사용을 끝내고 freefield(내 그래픽카드로 도는 무료 AI: 배경음악·효과음·사진 선명하게·누끼·사진 움직임)로 바꿈.
+  MiniMax H3 와 그 모델로 도는 Openjutsu·Imagination Studio 영상 기능은 한국에서 사용 허가가 없어 설치하지 않음 (SKILL.md K).
+
 ## 개발 메모
-- 엔진: `review-reels/` (Python + ffmpeg). 클라우드 세션 Python 은 `/opt/reels-venv/bin/python`. 구조는 `review-reels/README.md` 7절.
+- 엔진: `review-reels/` (Python + ffmpeg). 클라우드 세션 Python 은 `/opt/reels-venv/bin/python`. 구조는 `review-reels/README.md` 8절.
 - 엔진을 고친 뒤에는 `cd review-reels && /opt/reels-venv/bin/python -m unittest discover -s tests` 를 돌린다 (약 1분).
 - 가족·아이가 나오는 소재는 커밋하거나 외부 서비스로 보내지 않는다.
 - 결과물은 `review-reels/output/` 또는 `/mnt/user-data/outputs/` 에 둔다 (저장소에 올리지 않음).

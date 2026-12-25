@@ -60,7 +60,7 @@ def main() -> int:
     v.add_argument("--voice", default="female", choices=["female", "male", "male2"])
     v.add_argument("--rate", type=int, default=10, help="말 속도 %% (기본 +10)")
     v.add_argument("--tts", default="auto", choices=["auto", "edge", "gtts", "none"])
-    v.add_argument("--voice-dir", help="장면별 음성 파일 폴더 (01.mp3, 02.wav …) - Higgsfield/직접 녹음 음성 사용")
+    v.add_argument("--voice-dir", help="장면별 음성 파일 폴더 (01.mp3, 02.wav …) - 직접 녹음이나 다른 AI 음성 사용")
     v.add_argument("--frame", default="auto", choices=["auto", "fill", "fit"])
     v.add_argument("--transition", default="mix", choices=["mix", "fade", "slide", "none"])
     v.add_argument("--subs", default="highlight", choices=["highlight", "plain", "off"])

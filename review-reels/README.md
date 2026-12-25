@@ -127,7 +127,7 @@ python make_reel.py 사진폴더/ --name "치즈 돈까스" --category food --pr
 | `--original-audio 0.3` | 원본 영상 소리를 30% 크기로 섞기 (ASMR·지글지글 소리에 좋음) |
 | `--sponsored` | 협찬·광고 표기 (#광고, 게시글 첫 줄 [광고]) |
 | `--info-json info.json` | 리뷰 정보를 JSON 파일로 (구글 시트 한 줄을 옮길 때) |
-| `--voice-dir 폴더` | 장면별 음성 파일(01.mp3, 02.wav …)을 AI 음성 대신 사용 — 내 녹음, Higgsfield·ElevenLabs 음성 등. 앞뒤 무음 자동 제거 |
+| `--voice-dir 폴더` | 장면별 음성 파일(01.mp3, 02.wav …)을 AI 음성 대신 사용 — 내 녹음, ElevenLabs 같은 다른 AI 음성 등. 앞뒤 무음 자동 제거 |
 | `--script-only` / `--from-json` | 대본만 만들고 `script.json` 을 고친 뒤 그걸로 렌더 |
 | `--fit 30` | 30초에 맞추기: 쉼을 줄이고, 목소리를 조금 빠르게(최대 1.35배), 화면은 그만큼 배속 |
 | `--aspect both` | 같은 대본으로 릴스(9:16) + 유튜브(16:9, `reel_16x9.mp4`)를 함께. 유튜브 설명(`caption_youtube.txt`)도 생김 |
@@ -189,7 +189,40 @@ python make_shorts.py 라이브.mp4 -o 쇼츠 --pick picks.json --aspect both  #
 - 자막 폰트를 바꾸려면 `fonts/Pretendard-ExtraBold.otf` 를 다른 폰트로 바꾸고 `reels/fonts.py` 의 이름을 수정하세요.
 - 15~30초 분량이 끝까지 보는 비율이 높습니다. 계획 화면에 예상 길이가 표시됩니다.
 
-## 6. Claude + 연결된 MCP 로 더 하기
+## 6. 내 그래픽카드로 무료 AI 쓰기 (freefield, 선택)
+
+[freefield](https://github.com/neuregex/freefield)(MIT)를 설치하면 배경음악 만들기, 사진 선명하게 키우기, 누끼, 멈춘 사진에 카메라 움직임 주기를 **내 PC 에서 무료로** 할 수 있어요. 소재가 밖으로 나가지 않고 크레딧도 없습니다.
+
+**설치 (Windows, 한 번)**: `install_freefield.bat` 더블클릭 → 그래픽카드와 디스크를 확인한 뒤 받을 것과 크기를 보여 주고, 동의하면 설치합니다.
+
+| 필요한 것 | |
+|---|---|
+| 그래픽카드 | NVIDIA RTX 20 시리즈 이상, 그래픽 메모리 8GB 이상 |
+| 메모리(RAM) | 사진 기능만은 16GB, 배경음악·효과음은 32GB, 카메라 움직임은 48GB 이상 |
+| 드라이버 | 580 이상 (NVIDIA 앱에서 업데이트) |
+| 빈 공간 | 사진만 약 26GB, 음악까지 약 55GB, 카메라 움직임까지 약 95GB (SSD 권장) |
+| 프로그램 | Docker Desktop (없으면 설치를 도와줍니다) |
+
+freefield 를 켜 둔 상태에서:
+
+```bash
+python -m reels.freefield status                                 # 켜져 있는지, 쓸 수 있는 기능
+python -m reels.freefield music "warm acoustic, cozy kitchen" --seconds 32 -o bgm.wav   # 배경음악 (영어 설명이 정확해요)
+python -m reels.freefield sound "butter sizzling in a pan" --seconds 6 -o sfx.wav       # 효과음
+python -m reels.freefield upscale 사진.jpg -o 선명.png              # 2배 크게 (--scale 4 는 4배)
+python -m reels.freefield cutout 제품.jpg -o 누끼.png               # 배경 지우기
+python -m reels.freefield move 사진.jpg --camera in -o 움직임.mp4     # 멈춘 사진에 카메라 움직임
+```
+
+- 선명하게 키우면 **원본에 없던 질감이나 글자가 생길 수 있어요.** 작거나 흐린 사진일수록 심합니다. 원본과 나란히 보고, 제품이 달라 보이면 원본을 쓰세요.
+- 배경음악을 넣은 영상은 올릴 때 **AI 로 만든 음악이라고 표시**하세요 (음악 모델의 [사용 조건](https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE)). 효과음 모델은 연 매출 100만 달러가 넘는 회사면 따로 허가가 필요해요.
+- 카메라 움직임은 한 번에 5분 넘게 걸려요.
+- 그래픽카드가 없으면 RunPod·Vast.ai 에서 시간제로 빌려 켠 뒤 받은 주소를 `FREEFIELD_URL` 에 넣으면 똑같이 쓸 수 있어요. 빌리는 요금이 따로 나오고, **사진이 그 서버로 전송되니** 가족 사진에는 쓰지 마세요.
+- 음악은 MiniMax-Music3, 효과음은 Stable Audio 3, 사진은 SeedVR2 와 BiRefNet, 카메라 움직임은 Wan 2.2 모델로 만들어요.
+
+> **MiniMax H3 는 넣지 않았어요.** 이 모델의 [사용 허가](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)는 한국·미국·영국·EU 를 제외하고, 만든 영상을 쓰는 것도 막습니다 (2026-12-25 확인). 그래서 이 모델로 도는 Openjutsu, Imagination Studio 의 영상 기능, freefield 의 H3 앱도 쓰지 않습니다.
+
+## 7. Claude + 연결된 MCP 로 더 하기
 
 Claude Code 에서 이 저장소를 열면 `.claude/skills/review-reels` 스킬이 자동으로 쓰입니다.
 "드라이브에 있는 돈까스 사진으로 릴스 만들고 금요일 저녁에 인스타 예약해 줘"처럼 말하면, 단계마다 알맞은 MCP 를 씁니다.
@@ -197,12 +230,10 @@ Claude Code 에서 이 저장소를 열면 `.claude/skills/review-reels` 스킬�
 | 하고 싶은 일 | 쓰는 MCP | 비고 |
 |---|---|---|
 | 대본을 사진 보고 쓰기 | Claude 자체 | API 키 없이도 됨 |
-| 더 자연스러운 한국어 음성 · **내 목소리** | Higgsfield (`qwen_audio_tts`, 보이스 클론) | 크레딧 사용 → 미리 비용 안내 후 진행 |
-| 직접 녹음한 내레이션 잡음 제거 | Adobe 음성 보정 | |
+| **내 목소리** · 다른 AI 음성 | 녹음하거나 만든 파일을 장면별로 넣기 (`--voice-dir`) | 잡음 제거·음량 맞추기는 자동, 심한 잡음은 Adobe 음성 보정 |
 | 어두운 음식 사진 보정 · 제품 흰 배경 누끼 | Adobe 자동 톤 · 배경 제거 | |
-| 저작권 걱정 없는 배경음악 | Higgsfield 음악 생성 | 크레딧 사용 |
+| 저작권 걱정 없는 배경음악 | freefield (6절) | 내 그래픽카드로 무료 |
 | 인스타 유행 음원 고르기 | Spotify 검색 → Metricool 예약 시 인스타 음원 연결 | 인스타 비즈니스 계정만 |
-| 올리기 전 바이럴 점수 | Higgsfield 바이럴 예측 | 크레딧 사용 |
 | 완성 영상 보관 | Google Drive | 커넥터는 파일당 약 3MB → 원본은 아래 '드라이브 보관' 참고 |
 | 여러 상품 줄줄이 만들기 · 성과 기록 | Google Sheets (콘텐츠 관리표) 또는 Notion | |
 | 인스타 업로드 예약 · 추천 시간 · 성과 | Metricool | **Metricool 에 인스타 계정 연결 필요** |
@@ -216,7 +247,7 @@ Claude Code 에서 이 저장소를 열면 `.claude/skills/review-reels` 스킬�
   확인용으로만 올릴 때는 `python -m reels.publish preview --manifest 결과/publish.json` 이 720p·3MB 이하 `reel_preview.mp4` 를 만듭니다.
 - Metricool 예약 값은 `python -m reels.publish metricool --manifest 결과/publish.json --media-url <영상 URL> --at 2026-12-01T19:30` 으로 만듭니다.
 
-## 7. 구조
+## 8. 구조
 
 모든 편집 방식이 **타임라인 하나**(`timeline.py`)를 만들고, 합성·소리·검수는 그 타임라인만 읽습니다.
 
@@ -232,6 +263,7 @@ review-reels/
 ├─ make_reel.py        리뷰 (대본 + AI 음성)
 ├─ make_shorts.py      긴 영상 → 쇼츠 여러 개
 ├─ run_folder.py       폴더 하나 → 영상 (GitHub Actions 가 사용)
+├─ install_freefield.bat · .ps1   (선택) 내 그래픽카드로 무료 AI 를 쓰게 freefield 설치
 ├─ static/index.html   올리기 · 계획 확인 · 결과 화면
 ├─ motion/             (선택) Remotion 엔딩 카드 프로젝트
 ├─ tests/              시험 (python -m unittest discover -s tests)
@@ -260,6 +292,7 @@ review-reels/
    ├─ qc.py            완성본 검수 · 편집 리포트 · 한눈에 보기
    ├─ motion.py        엔딩 카드 (내장 스프링 애니메이션 / Remotion)
    ├─ privacy.py       얼굴 모자이크·블러
+   ├─ freefield.py     freefield 불러 쓰기 (배경음악·효과음·선명하게·누끼·사진 움직임)
    ├─ publish.py       publish.json → Metricool 예약 값 · 업로드용 미리보기본
    ├─ folder.py        info.txt(한국어 "항목: 값") 읽기
    └─ pipeline.py      리뷰의 전체 흐름 · 결과 파일

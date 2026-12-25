@@ -193,7 +193,7 @@ def render(job_id: str):
         return jsonify(error="대본에 장면이 없습니다."), 400
     opts = payload.get("options") or {}
     opts["bgm"] = _save_bgm(job) or (st.opt.bgm if payload.get("keep_bgm", True) else None)
-    # 장면별 외부 음성 파일 (Higgsfield·ElevenLabs·직접 녹음 등) - 파일 이름의 숫자 = 장면 번호
+    # 장면별 외부 음성 파일 (직접 녹음·ElevenLabs 등) - 파일 이름의 숫자 = 장면 번호
     voices = [f for f in request.files.getlist("voices") if _ext_ok(f.filename, AUDIO_EXTS)]
     vdir = job.dir / "input" / "voices"
     if voices:

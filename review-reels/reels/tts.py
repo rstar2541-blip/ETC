@@ -4,7 +4,7 @@
       → 단어별 타이밍까지 받아서 자막을 음성에 정확히 맞춤
 대체: gTTS (설치되어 있으면) → 그래도 안 되면 무음 + 글자 수 기반 타이밍
 외부: voice_dir 에 장면별 음성 파일(01.mp3, 02.wav …)이 있으면 그것을 우선 사용
-      (Higgsfield TTS·보이스 클론, ElevenLabs, 직접 녹음 + Adobe 음성 보정 등)
+      (직접 녹음, ElevenLabs 같은 다른 AI 음성, Adobe 음성 보정을 거친 파일 등)
 """
 
 from __future__ import annotations
@@ -112,7 +112,7 @@ def find_voice_files(voice_dir: Path | None, n: int) -> dict[int, Path]:
 
 
 def _prep_external(src: Path, out: Path, clean: str = "auto", log=print) -> float:
-    """외부 음성(Higgsfield·ElevenLabs·직접 녹음 등) 정리: 잡음 제거(잡음이 있을 때) → 앞뒤 무음 자르기
+    """외부 음성(ElevenLabs·직접 녹음 등) 정리: 잡음 제거(잡음이 있을 때) → 앞뒤 무음 자르기
     → 문장 중간 0.3초 넘는 쉼 줄이기 → 장면끼리 음량 맞추기(-16 LUFS). clean="off" 면 앞뒤 무음만 자른다."""
     from .audio import clean_voice
 
