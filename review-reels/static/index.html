@@ -61,7 +61,10 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); ou
 .drop small { color: var(--muted); }
 .thumbs { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 10px; margin-top: 14px; }
 .thumb { position: relative; aspect-ratio: 9/16; border-radius: 10px; overflow: hidden; background: #000; }
-.thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; }
+.thumb img, .thumb video { width: 100%; height: 100%; object-fit: cover; display: block; position: relative; }
+.thumb .ph { position: absolute; inset: 0; display: grid; place-content: center; gap: 4px; padding: 26px 8px 34px; color: #ddd; background: #2b2826;
+  font-size: 11px; line-height: 1.35; text-align: center; word-break: break-all; }
+.thumb .ph b { font-size: 26px; }
 .thumb .no { position: absolute; left: 6px; top: 6px; background: var(--accent); color: var(--accent-ink); font-weight: 800;
   font-size: 12px; border-radius: 6px; padding: 1px 7px; }
 .thumb .kind { position: absolute; right: 6px; top: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 11px;
@@ -398,9 +401,10 @@ function addFiles(list) {
 }
 function renderThumbs() {
   $('#thumbs').innerHTML = state.files.map((it, i) => {
-    const heic = /\.(heic|heif)$/i.test(it.file.name);
-    const body = it.kind === 'video' ? `<video src="${it.url}#t=0.5" muted preload="metadata"></video>`
-      : heic ? `<div style="color:#fff;display:grid;place-items:center;height:100%;font-size:12px">HEIC</div>` : `<img src="${it.url}" alt="">`;
+    // 브라우저가 못 여는 형식(HEIC 사진, 일부 휴대폰 영상)은 그림 대신 파일 이름이 보인다. 편집에는 문제없다
+    const name = `<div class="ph"><b>${it.kind === 'video' ? '🎬' : '🖼'}</b>${esc(it.file.name)}</div>`;
+    const body = name + (it.kind === 'video' ? `<video src="${it.url}#t=0.5" muted preload="metadata"></video>`
+      : /\.(heic|heif)$/i.test(it.file.name) ? '' : `<img src="${it.url}" alt="">`);
     return `<div class="thumb">${body}<span class="no">${i + 1}</span><span class="kind">${it.kind === 'video' ? '영상' : '사진'}</span>
       <div class="tools"><button data-a="l" data-i="${i}" aria-label="${i + 1}번 앞으로">←</button><button data-a="x" data-i="${i}" aria-label="${i + 1}번 빼기">×</button><button data-a="r" data-i="${i}" aria-label="${i + 1}번 뒤로">→</button></div></div>`;
   }).join('');
@@ -502,6 +506,8 @@ function loadPlan(job) {
   $('#bgmNow').textContent = state.hadBgm ? `(지금: ${state.bgmName || '넣은 음악'} — 바꾸려면 선택)` : '(선택, 저작권 OK 음원만)';
   draw();
 }
+// 그 컷이 실제로 쓰는 순간의 그림
+const moment = (m, from, length) => m.kind === 'video' ? `/api/jobs/${state.jobId}/frame/${m.index}?t=${((+from || 0) + (+length || 0) / 2).toFixed(1)}` : m.thumb || '';
 const byFile = (name) => state.media.find(m => m.file === name) || { index: 0, name, thumb: '' };
 function draw() { ({ review: drawScenes, talk: drawTalk, montage: drawShots, shorts: drawPicks })[state.mode](); }
 function grow() { $$('.line textarea').forEach(t => { t.style.height = 'auto'; t.style.height = t.scrollHeight + 2 + 'px'; }); }   // 긴 문장도 다 보이게
@@ -540,7 +546,7 @@ function drawTalk() {
   const b = state.plan.broll || [];
   $('#extra').innerHTML = b.length ? `<div class="between"><b>말 위에 얹은 설명 화면</b></div>` + b.map((x, i) => {
     const s = rows.find(r => r.id === x.over);
-    return `<div class="line shot" data-b="${i}"><img src="${byFile(x.clip).thumb || ''}" alt=""><span>${esc(byFile(x.clip).name)} · ${x.length}초<br>
+    return `<div class="line shot" data-b="${i}"><img src="${moment(byFile(x.clip), x.from, x.length)}" alt="" loading="lazy"><span>${esc(byFile(x.clip).name)} · ${x.length}초<br>
       <span class="t">“${esc((s ? s.text : '').slice(0, 30))}” 위</span></span><div class="btns"><button class="ghost mini" data-a="nob">빼기</button></div></div>`; }).join('')
     : '<p class="hint">글자를 고치면 자막이 바뀌고, 낱말을 지우면 그 말이 영상에서도 잘려요.</p>';
   estimate(); grow();
@@ -550,7 +556,7 @@ function drawShots() {
   $('#listName').textContent = `컷 ${rows.length}개`;
   $('#scenes').innerHTML = rows.map((r, i) => {
     const m = byFile(r.clip);
-    return `<div class="line shot" data-i="${i}"><img src="${m.thumb || ''}" alt="">
+    return `<div class="line shot" data-i="${i}"><img src="${moment(m, r.from, r.length)}" alt="" loading="lazy">
       <div><div>${i + 1}. ${esc(m.name)} <span class="t">${esc(r.why || '')}</span></div>
         <div class="nums">${'from' in r ? `<label>시작 <input type="number" step="0.1" min="0" max="${m.duration || ''}" data-f="from" value="${r.from}"> 초</label>` : ''}
         <label>길이 <input type="number" step="0.1" min="0.3" data-f="length" value="${r.length}"> 초</label></div></div>
@@ -585,6 +591,7 @@ $('#scenes').addEventListener('input', e => {
   state.touched.list = true; estimate();
   if (e.target.tagName === 'TEXTAREA' && state.mode === 'talk') grow();
 });
+$('#scenes').addEventListener('change', e => { if (e.target.type === 'number') draw(); });     // 시작·길이를 바꾸면 미리보기도 새로
 $('#scenes').addEventListener('click', e => {
   const box = e.target.closest('[data-i]'), rows = rowsNow(); if (!box) return;
   const i = +box.dataset.i, pick = e.target.closest('.pick'), btn = e.target.closest('[data-a]');

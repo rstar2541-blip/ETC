@@ -40,6 +40,8 @@ class Web(unittest.TestCase):
         clips = {m["file"] for m in d["media"]}
         self.assertTrue(all(s["clip"] in clips for s in d["plan"]["shots"]))
         self.assertEqual(self.c.get(d["media"][0]["thumb"]).status_code, 200)
+        self.assertEqual(self.c.get(f"/api/jobs/{job}/frame/0?t=1.5").mimetype, "image/jpeg")
+        self.assertEqual(self.c.get(f"/api/jobs/{job}/frame/9?t=1.5").status_code, 404)
         plan = {"mode": "montage", "title": "여름", "shots": d["plan"]["shots"], "post_caption": "글", "hashtags": ["#여름"]}
         r = self.c.post(f"/api/jobs/{job}/render", data={"payload": json.dumps({"plan": plan, "options": {"quality": "draft"}})})
         self.assertEqual(r.status_code, 200)

@@ -22,6 +22,7 @@ from flask import Flask, abort, jsonify, request, send_from_directory
 
 from reels import Options, ReviewInfo
 from reels.config import IMAGE_EXTS, MODES, VIDEO_EXTS, ensure_dir
+from reels.media import grab_frame
 from reels.studio import Studio
 
 ROOT = Path(__file__).resolve().parent
@@ -209,6 +210,20 @@ def render(job_id: str):
     job.status, job.message = "rendering", "영상 만들기 대기 중…"
     EXECUTOR.submit(_run_render, job)
     return jsonify(ok=True)
+
+
+@app.get("/api/jobs/<job_id>/frame/<int:index>")
+def job_frame(job_id: str, index: int):
+    """영상의 t초 장면 한 장 (컷 목록의 미리보기)."""
+    job = _job(job_id)
+    if index >= len(job.studio.media) or job.studio.media[index].kind != "video":
+        abort(404)
+    m = job.studio.media[index]
+    t = max(0.0, min(m.duration - 0.1, request.args.get("t", 0.0, float)))
+    out = job.dir / "media" / f"at_{index:02d}_{int(t * 10):05d}.jpg"
+    if not out.exists():
+        grab_frame(m.path, t, out, 240, m.info)
+    return send_from_directory(out.parent, out.name, max_age=3600)
 
 
 @app.get("/api/jobs/<job_id>/file/<path:name>")
