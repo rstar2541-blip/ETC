@@ -58,6 +58,7 @@ def main() -> int:
     ap.add_argument("--bgm-volume", type=float)
     ap.add_argument("--style", choices=["auto", "beat", "live", "natural"], help="몽타주: 박자 · 노래/공연 소리 · 현장음")
     ap.add_argument("--mute", action="store_true", help="몽타주에서 현장 소리를 쓰지 않기")
+    ap.add_argument("--wan", choices=["auto", "off"], help="사진 컷을 Wan 2.2 로 입체로 움직이기 (설치돼 있을 때. 기본 auto)")
     ap.add_argument("--turn", metavar="각도", help="옆으로 누운 영상 세우기: 90 (전부) 또는 1:90,3:270 (소재 번호:시계 방향 각도)")
     ap.add_argument("--count", type=int, help="쇼츠 개수 (기본 5)")
     ap.add_argument("--aspect", choices=["9:16", "16:9", "both"], help="화면비 (기본 세로)")
@@ -101,7 +102,7 @@ def main() -> int:
         extra.update(info=ReviewInfo.from_dict({**base, **({"name": a.name} if a.name else {})}), reviewed=True)
     given = {"mode": a.mode, "title": a.title, "fit_seconds": a.length, "pace": a.pace, "bgm": a.bgm, "bgm_volume": a.bgm_volume, "style": a.style,
              "turn": a.turn, "count": a.count, "aspect": a.aspect, "frame_mode": a.frame, "subtitle_style": a.subs, "look": a.look, "lut": a.lut,
-             "watermark": a.watermark, "outro": a.outro, "script_mode": a.script_mode, "words": a.words}
+             "watermark": a.watermark, "outro": a.outro, "script_mode": a.script_mode, "words": a.words, "wan": a.wan}
     opts.update({k: v for k, v in given.items() if v is not None})
     if a.keep_fillers:
         opts["fillers"] = False

@@ -1,6 +1,6 @@
 ---
 name: review-reels
-description: 사진/영상만 넣으면 알아서 편집하는 릴스 도구(음식·제품·굿즈 리뷰 = 대본 + AI 음성 + 자막, 말하는 영상 컷편집, 여행·공연·일상 몽타주, 긴 영상 → 쇼츠)를 쓰고, 내 그래픽카드로 도는 무료 AI freefield(배경음악·사진 선명하게·누끼·사진 움직임)와 연결된 MCP(Adobe 사진 보정, Google Drive·Sheets 보관·콘텐츠 관리표, Metricool 예약·성과, Notion 기록, Spotify 음원 아이디어, Google Calendar 일정)를 단계별로 알맞게 쓰는 작업 순서. 사용자가 리뷰 릴스·숏폼·쇼츠·브이로그·몽타주를 만들거나 영상을 편집해 달라고 하거나, 만든 릴스를 저장·업로드 예약·성과 확인하려 할 때 사용한다.
+description: 사진/영상만 넣으면 알아서 편집하는 릴스 도구(음식·제품·굿즈 리뷰 = 대본 + AI 음성 + 자막, 말하는 영상 컷편집, 여행·공연·일상 몽타주, 긴 영상 → 쇼츠)를 쓰고, 메인 AI 영상 도구 Wan 2.2(내 그래픽카드로 멈춘 사진을 입체로 움직이기·분위기 영상, 무료)와 freefield(배경음악·사진 선명하게·누끼), 연결된 MCP(Adobe 사진 보정, Google Drive·Sheets 보관·콘텐츠 관리표, Metricool 예약·성과, Notion 기록, Spotify 음원 아이디어, Google Calendar 일정)를 단계별로 알맞게 쓰는 작업 순서. 사용자가 리뷰 릴스·숏폼·쇼츠·브이로그·몽타주를 만들거나 영상을 편집해 달라고 하거나, 만든 릴스를 저장·업로드 예약·성과 확인하려 할 때 사용한다.
 argument-hint: "[폴더이름] [가격·별점·한줄 의견 등 자유롭게]"
 ---
 
@@ -74,7 +74,8 @@ which ffmpeg
 ```
 
 필요한 단계에서만 상태를 확인한다 (미리 전부 부르지 않는다):
-- freefield 를 쓸 때: `python -m reels.freefield status` (켜져 있는지, 쓸 수 있는 기능). 없으면 없는 대로 진행한다 → K
+- 사진이 있는 소재면: `python -m reels.wan status` (메인 AI 영상 도구 Wan 2.2 가 이 PC 에 있는지). 없으면 없는 대로 진행한다 → K
+- freefield 를 쓸 때: `python -m reels.freefield status` (켜져 있는지, 쓸 수 있는 기능). 없으면 없는 대로 진행한다 → L
 - 인스타 예약을 할 때: `mcp__Metricool_Social_Media_Management__getBrandSettings` → `blogId`, `timezone`, 인스타 연결 여부.
   "social network connected yet" 오류면 응답에 있는 연결 링크를 사용자에게 주고 예약 단계만 건너뛴다.
 
@@ -88,7 +89,7 @@ which ffmpeg
 | 대본 | 템플릿 | **Claude 가 직접** 프레임을 보고 작성 (API 키 불필요) | 항상 |
 | 음성 | edge-tts (무료) | 직접 녹음하거나 다른 서비스에서 만든 파일(`--voice-dir`), 잡음이 심하면 Adobe `media_enhance_speech` | 내 목소리, 더 자연스러운 목소리 |
 | 배경음악 | 없음/사용자 파일 | freefield `music` / Spotify `search` → 인스타 음원 | 저작권 걱정 없는 BGM, 유행 음원 |
-| 사진 움직임 | 확대·이동 (엔진) | freefield `move` | 멈춘 사진에 입체적인 카메라 움직임 |
+| **AI 영상** | 사진은 확대·이동 (엔진) | **Wan 2.2** — 설치돼 있으면 사진 컷을 알아서 입체로 움직임, `reels.wan scene`(분위기 컷) | 사진이 있으면 늘 (K) |
 | 검수 | 엔진이 자동으로 잼 + `contact.jpg` 눈으로 확인 | Claude 가 첫 2초 훅 점검 (F) | 올리기 전 |
 | 보관 | 로컬 폴더 | Google Drive `create_file` | 항상 권장 |
 | 기록 | — | Google Sheets 또는 Notion `notion-create-pages` | 사용자가 고른 곳 하나만 |
@@ -232,27 +233,44 @@ python auto_edit.py <같은 소재> --edit OUT/edit.json -o OUT [같은 옵션] 
 - **이 방식들의 소재는 외부 서비스로 보내지 않는다** (가족·얼굴·목소리). MCP 로 보정이 필요하면 먼저 묻는다.
 - 본인이 찍었거나 쓸 권리가 있는 영상에만 쓴다. 다른 사람 영상(유튜브 다운로드 등)은 만들지 않는다.
 
-### K. freefield — 내 그래픽카드로 도는 무료 AI
+### K. Wan 2.2 — 메인 AI 영상 도구
+[Wan 2.2](https://github.com/Wan-Video/Wan2.2)(Apache-2.0, 상업적으로 써도 됨, 한국 제한 없음)를 사용자 PC 의 그래픽카드로 돌린다. 크레딧이 없고 사진이 밖으로 나가지 않는다. AI 로 영상을 만들 일이 있으면 언제나 이것을 먼저 쓴다.
+- **설치 (사용자 PC, 한 번)**: `review-reels/install_wan.bat` 더블클릭. NVIDIA RTX 20 시리즈 이상, 그래픽 메모리 8GB, 메모리 16GB(32GB 권장), 빈 공간 약 25GB 가 필요하다. 되는지만 볼 때는 `install_wan.bat --check`, 큰 모델(14B, 그래픽 메모리 24GB)까지는 `--big`, 다른 드라이브는 `--dir D:\wan`, 지울 때는 `--remove`. 끊겨도 다시 실행하면 이어서 받는다.
+- **릴스에서는 따로 부르지 않는다.** 설치돼 있으면 `make_reel.py`·`auto_edit.py`·웹 화면이 사진 컷마다 카메라 움직임을 만들어 붙인다. **움직임만 Wan 에서 가져오고 화소는 원본 사진 그대로**라 상품의 글자·색·모양이 바뀌지 않는다. 끄려면 `--wan off`(info.txt 는 `사진움직임: 아니오`).
+  - 처음 한 번은 사진마다 1분 안팎(RTX 3060 어림, 좋은 카드는 더 짧음)이 걸린다. 사진이 많으면 먼저 알린다. 만든 움직임은 결과 폴더 `wan/` 에 남아 다시 만들 때는 바로 쓴다. `--draft` 는 새로 만들지 않는다.
+  - 로그의 `확대·이동으로 둡니다 — 이유` 는 결과가 못 미더워 버렸다는 뜻이다. 고칠 필요 없다. 사람 얼굴이 있는 사진은 늘 확대·이동만 쓴다.
+- **하나씩 만들 때**
+```bash
+python -m reels.wan status                                              # 설치됐는지
+python -m reels.wan move 사진.jpg --camera in --seconds 3 -o 움직임.mp4    # in · out · left · right · up · down (원본 화소 그대로)
+python -m reels.wan move 풍경.jpg --live --text "gentle waves, drifting clouds" -o 살아있는풍경.mp4
+python -m reels.wan scene "soft morning light over an empty cafe table, steam in the air" -o 분위기.mp4 [--wide]
+```
+  - `--live` 와 `scene` 은 화면을 AI 가 새로 그린다 (`--live` 에 `--text` 가 없으면 카메라만 움직이고, 있으면 물결·김처럼 사진 속 것도 움직인다). **리뷰 대상(제품·음식·매장)과 사람이 나오는 사진에는 쓰지 않는다.** 풍경·하늘·물결 같은 사진과, 대상이 나오지 않는 분위기 컷에만 쓴다. 다 만들면 처음·가운데·끝 프레임을 Read 로 보고 없던 것이 생겼으면 `--seed` 를 바꿔 한 번만 다시 만든다. 이쪽은 한 편에 몇 분씩 걸린다.
+  - `--text` 에는 **보이고 싶은 것과 카메라 움직임만** 영어로 쓴다. "no hands", "still scene" 처럼 쓰면 오히려 손이 나타나고 카메라가 멈춘다 (시험에서 확인). 피할 것은 `wan.py` 의 `AVOID` 에 이미 들어 있다.
+  - Wan 으로 만든 파일에는 AI 표시가 남아서, 릴스 소재로 넣으면 `publish.json` 의 `ai_motion` 이 켜지고 업로드 값에 AI 표시가 붙는다.
+- **클라우드 세션에는 그래픽카드가 없어 돌릴 수 없다** (사진은 확대·이동으로 만들어진다). 사용자가 빌린 GPU 에 ComfyUI + 같은 모델 파일을 올려 두었다면 https 주소를 `WAN_URL` 로 넣는다. 빌리는 비용을 먼저 알리고, 사진이 그 서버로 가므로 가족·아이가 나오는 소재는 보내지 않는다.
+
+### L. freefield — 배경음악·효과음·사진 선명하게·누끼
 [freefield](https://github.com/neuregex/freefield)(MIT)는 공개 모델을 사용자 PC 에서 돌리는 도구다. 크레딧이 없고 소재가 밖으로 나가지 않는다.
-- **설치 (사용자 PC, 한 번)**: Windows 에서 `review-reels/install_freefield.bat` 더블클릭. NVIDIA RTX 20 시리즈(그래픽 메모리 8GB) 이상이 필요하고, 컴퓨터 메모리는 사진 기능만이면 16GB, 배경음악·효과음은 32GB, 카메라 움직임은 48GB 이상이어야 한다. 되는지만 볼 때는 `install_freefield.bat -CheckOnly`. 맞지 않으면 설치를 멈추고 이유를 알려 준다.
-- **클라우드 세션에는 그래픽카드가 없어 돌릴 수 없다.** 사용자 PC 의 세션에서 쓰거나, 사용자가 빌린 GPU 의 주소를 주면 `FREEFIELD_URL` 로 넣는다. 빌리는 비용을 먼저 알리고, 사진이 그 서버로 가므로 가족·아이가 나오는 소재는 보내지 않는다.
+- **설치 (사용자 PC, 한 번)**: Windows 에서 `review-reels/install_freefield.bat` 더블클릭. NVIDIA RTX 20 시리즈(그래픽 메모리 8GB) 이상이 필요하고, 컴퓨터 메모리는 사진 기능만이면 16GB, 배경음악·효과음은 32GB 이상이어야 한다. 되는지만 볼 때는 `install_freefield.bat -CheckOnly`. 맞지 않으면 설치를 멈추고 이유를 알려 준다.
+- 클라우드 세션에서는 돌릴 수 없다. 사용자 PC 의 세션에서 쓰거나, 사용자가 빌린 GPU 의 주소를 주면 `FREEFIELD_URL` 로 넣는다 (비용과 소재 규칙은 K 와 같다).
+- Wan 2.2 와 그래픽 메모리를 나눠 쓰지 않게, 둘 중 하나만 켜 둔다 (Wan 은 쓸 때만 저절로 켜지고 꺼진다).
 ```bash
 python -m reels.freefield status                                    # 켜져 있는지, 쓸 수 있는 기능
 python -m reels.freefield music "warm acoustic, cozy kitchen" --seconds 32 -o bgm.wav
 python -m reels.freefield sound "butter sizzling in a pan" --seconds 6 -o sfx.wav
 python -m reels.freefield upscale 사진.jpg -o 선명.png [--scale 4]
 python -m reels.freefield cutout 제품.jpg -o 누끼.png
-python -m reels.freefield move 사진.jpg --camera in -o 움직임.mp4        # in · out · left · right · up · down
 ```
 - `upscale` 은 원본에 없던 질감과 글자를 그려 넣을 수 있다 (작고 흐린 사진일수록 심하다. 버터 사진에서 없던 갈라짐이 생기는 것을 확인함). 원본과 나란히 Read 로 보고, 제품이 달라 보이거나 성분표·가격·유통기한 글자가 바뀌었으면 쓰지 않는다. 배경·분위기 컷에는 괜찮다.
 - `music` 으로 만든 음악을 넣은 영상은 올릴 때 AI 표시를 켠다 (`--ai-label`). 음악 모델(MiniMax-Music3)의 사용 조건이 공개된 곳에 올릴 때 AI 로 만들었다고 밝히게 한다.
-- `move` 로 만든 클립은 리뷰 대상의 모양·글자가 바뀌지 않았는지 처음·가운데·끝 프레임을 보고, 바뀌었으면 버린다.
 - 리뷰 대상을 바꾸는 freefield 의 다른 앱(제품샷·배경 교체·부분 다시 그리기 등)은 리뷰·광고에 쓰지 않는다. 사람을 바꾸는 앱(얼굴 교체 등)은 아이와 다른 사람에게 쓰지 않는다.
-- **MiniMax H3 로 도는 것은 설치하지도 쓰지도 않는다.** 모델 사용 허가(MiniMax H3 Community License)가 한국·미국·영국·EU 를 제외하고, 만든 결과물을 쓰는 것도 막는다 (2026-12-25 확인). MiniMax H3 본체, Openjutsu, Imagination Studio 의 영상 기능, freefield 의 `h3-video`·`h3-photo`·`extend-video`·`reshoot` 이 해당한다. 사용자가 MiniMax 에서 한국 사용 허가를 따로 받았다고 하면 그때 다시 본다.
+- **MiniMax H3 로 도는 것은 설치하지도 쓰지도 않는다.** 모델 사용 허가(MiniMax H3 Community License)가 한국·미국·영국·EU 를 제외하고, 만든 결과물을 쓰는 것도 막는다 (2026-12-25 확인). MiniMax H3 본체, Openjutsu, Imagination Studio 의 영상 기능, freefield 의 `h3-video`·`h3-photo`·`extend-video`·`reshoot` 이 해당한다. 영상은 Wan 2.2 로 만든다.
 
 ## 3. 반드시 지킬 것
 - **허위 리뷰 방지**: 사용자가 찍은 실제 사진·영상이 주인공이다. 리뷰 대상(제품·음식·장소)의 모양·색·크기·양·성능·상태를 AI 로 바꾸거나 없는 장면을 만들지 않는다 (고명·소스 추가, 광택·색 보정, 매장을 넓거나 붐비게, 손·사람 추가 모두 금지).
-- **AI 영상·이미지 생성은 보조로만**: 멈춘 사진에 카메라 움직임 주기, 대상이 나오지 않는 분위기 컷·전환, 표지 정리에만 쓴다. 단순한 확대·이동은 엔진이 한다. 결과에서 대상이 바뀌었거나 없는 것이 생겼으면 쓰지 않고, 프롬프트를 고쳐 한 번만 다시 만든다.
+- **AI 영상·이미지 생성은 보조로만**: 멈춘 사진에 카메라 움직임 주기(Wan 2.2, 원본 화소 그대로), 대상이 나오지 않는 분위기 컷·전환, 표지 정리에만 쓴다. 화면을 새로 그린 결과에서 대상이 바뀌었거나 없는 것이 생겼으면 쓰지 않고, 프롬프트를 고쳐 한 번만 다시 만든다.
 - **비용**: 돈이나 크레딧이 드는 서비스(Adobe 편집, 빌린 GPU 등)를 쓰기 전에 무엇을 몇 개 만들고 얼마가 드는지 표로 알리고 승인받은 것만 한다. 승인이 없으면 무료 기본 엔진으로 진행한다.
 - **외부로 나가는 일**: Metricool 예약, Drive 공개 공유, 메일 발송, 시트·Notion 쓰기는 사용자가 요청했거나 확인한 경우에만 한다. 예약 기본값은 draft 다.
 - **표기**: 협찬·제공 리뷰는 `#광고/#협찬` 과 캡션 첫 줄 `[광고]` 를 넣는다. AI 음성·AI 생성 이미지를 썼으면 `--ai-label` (Instagram `isAiGenerated`) 를 권한다.

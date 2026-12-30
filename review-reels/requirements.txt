@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-  (한국어 윈도우의 pip 가 이 줄을 보고 한글 설명을 읽는다. 지우면 설치가 멈춤)
 flask>=3.0
 edge-tts>=7.4      # 무료 AI 음성 (Microsoft 신경망 TTS, 인터넷 필요)
 numpy>=1.24

@@ -146,6 +146,7 @@ class Options:
     outro_cta: str = "저장하고 팔로우"
     stabilize: str = "auto"        # 손떨림 보정: auto | off
     match: str = "auto"            # 다른 컷보다 눈에 띄게 어둡거나 밝은 컷만 살짝 맞춤: auto | off
+    wan: str = "auto"              # 사진 컷을 Wan 2.2 로 입체로 움직이기: auto(설치돼 있으면) | off(확대·이동만)
     # ---- 자동 편집 (auto_edit.py · 폴더 · 웹 화면)
     mode: str = "auto"             # auto(소재를 보고 정함) | review(대본+AI 음성) | talk(말하는 영상 컷편집) | montage | shorts
     title: str = ""                # 화면 제목. 비우면 알아서 정한다
@@ -194,6 +195,7 @@ class Options:
             ("outro", {"off", "on", "remotion"}),
             ("stabilize", {"auto", "off"}),
             ("match", {"auto", "off"}),
+            ("wan", {"auto", "off"}),
             ("mode", set(MODES)),
             ("pace", {"calm", "natural", "fast", "none"}),
             ("style", {"auto", "beat", "live", "natural"}),

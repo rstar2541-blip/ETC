@@ -10,6 +10,7 @@ from pathlib import Path
 import cv2
 
 from . import ff
+from .animate import animate
 from .camera import View, importance_on_canvas, plan_view
 from .compositor import Look, _even, frame_at, measure_paths, plan_views, render_video
 from .config import IMAGE_EXTS, Canvas, Options, ensure_dir
@@ -109,6 +110,7 @@ def finish(tl: Timeline, media: list[Media], work: Path, opt: Options, *, stem: 
         mark, mark_png = "", Path(mark)
     draft = "_draft" if opt.quality == "draft" else ""
 
+    animate(tl, media, work, use=opt.wan != "off", make=not draft, log=log, progress=progress)     # 초안은 전에 만들어 둔 움직임만 쓴다
     progress(0.0, "카메라 움직임 재는 중… (손떨림 보정)")
     paths = steady_choice(tl, media, canvases[0], log)
     if outro is not None:

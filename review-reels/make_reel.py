@@ -89,6 +89,7 @@ def main() -> int:
     v.add_argument("--outro-seconds", type=float, default=2.2)
     v.add_argument("--stabilize", default="auto", choices=["auto", "off"], help="손떨림 보정 (기본 auto)")
     v.add_argument("--match", default="auto", choices=["auto", "off"], help="다른 컷보다 눈에 띄게 어둡거나 밝은 컷만 살짝 맞춤 (기본 auto)")
+    v.add_argument("--wan", default="auto", choices=["auto", "off"], help="사진 컷을 Wan 2.2 로 입체로 움직이기 (설치돼 있을 때. 기본 auto)")
     v.add_argument("--turn", default="", metavar="각도", help="옆으로 누운 영상 세우기: 90 (전부) 또는 1:90,3:270 (소재 번호:시계 방향 각도)")
     v.add_argument("--outro-cta", default="저장하고 팔로우", help="엔딩 카드 버튼 문구")
     args = ap.parse_args()
@@ -114,7 +115,7 @@ def main() -> int:
         "aspect": args.aspect, "quality": "draft" if args.draft else "final", "cover_at": args.cover_at,
         "jcut": args.jcut, "align": args.align, "voice_clean": args.voice_clean, "look": args.look,
         "lut": args.lut, "watermark": args.watermark, "outro": args.outro, "outro_seconds": args.outro_seconds,
-        "outro_cta": args.outro_cta, "stabilize": args.stabilize, "match": args.match, "turn": args.turn,
+        "outro_cta": args.outro_cta, "stabilize": args.stabilize, "match": args.match, "turn": args.turn, "wan": args.wan,
     })
 
     def progress(frac, msg=""):

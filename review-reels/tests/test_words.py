@@ -1,5 +1,8 @@
 """글·설정 다루기: 자막 끊기, 이름 바로잡기, 제목, info.txt, 대본."""
 
+import os
+import subprocess
+import sys
 import unittest
 from pathlib import Path
 
@@ -84,15 +87,21 @@ class Settings(unittest.TestCase):
         self.assertEqual(warnings, [])
         o = Options.from_dict(opts)
         self.assertEqual((o.mode, o.pace, o.quality, o.aspect, o.subtitle_style), ("auto", "natural", "final", "9:16", "highlight"))
+        self.assertEqual(o.wan, "auto")
         self.assertEqual(ReviewInfo.from_dict(info).rating, 4.5)
 
     def test_non_review_keys(self):
-        _, opts, warnings = parse_info_text("편집방식: 말하는 영상\n말사이쉼: 빠르게\n군말: 남기기\n나오는 이름: 김하나, 진주상회\n현장소리: 끄기\n회전: 1:90, 2:270")
+        _, opts, warnings = parse_info_text("편집방식: 말하는 영상\n말사이쉼: 빠르게\n군말: 남기기\n나오는 이름: 김하나, 진주상회\n현장소리: 끄기\n회전: 1:90, 2:270\n사진움직임: 아니오")
         self.assertEqual(warnings, [])
         o = Options.from_dict(opts)
-        self.assertEqual((o.mode, o.pace, o.fillers, o.sound), ("talk", "fast", False, "off"))
+        self.assertEqual((o.mode, o.pace, o.fillers, o.sound, o.wan), ("talk", "fast", False, "off", "off"))
         self.assertEqual(o.terms(), ["김하나", "진주상회"])
         self.assertEqual(o.turns(3), {0: 1, 1: 3})
+
+    def test_messages_survive_korean_windows(self):
+        """윈도우에서 다른 프로그램이 기록을 받을 때(cp949)도 ✅ 에서 멈추지 않고 한글이 읽힌다."""
+        r = subprocess.run([sys.executable, "-c", "import reels; print('✅ 완료')"], cwd=ROOT, capture_output=True, env={**os.environ, "PYTHONIOENCODING": "cp949"})
+        self.assertEqual((r.returncode, r.stdout.decode("utf-8").strip()), (0, "✅ 완료"))
 
     def test_options_survive_a_round_trip(self):
         o = Options.from_dict({"mode": "montage", "look": "warm", "fit_seconds": "30", "show_title": False, "words": "가나, 다라"})

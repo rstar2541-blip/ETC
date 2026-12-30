@@ -20,7 +20,7 @@ from pathlib import Path
 
 from flask import Flask, abort, jsonify, request, send_from_directory
 
-from reels import Options, ReviewInfo
+from reels import Options, ReviewInfo, wan
 from reels.config import IMAGE_EXTS, MODES, VIDEO_EXTS, ensure_dir
 from reels.media import grab_frame
 from reels.studio import Studio
@@ -177,7 +177,7 @@ def job_status(job_id: str):
     return jsonify(
         id=job.id, status=job.status, progress=round(job.progress, 3), message=job.message, logs=job.logs[-30:], error=job.error, media=media,
         mode=st.mode, mode_name=MODES.get(st.mode, ""), script=st.script_data.to_dict() if st.script_data else None,
-        plan=st.draft if ready and st.draft else None, options=st.opt.to_dict(), outputs=job.outputs,
+        plan=st.draft if ready and st.draft else None, options=st.opt.to_dict(), outputs=job.outputs, wan=wan.available(),
     )
 
 

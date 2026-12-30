@@ -67,6 +67,7 @@ _KEYS = {
     "turn": ["회전", "돌리기", "turn"],
     "count": ["쇼츠개수", "개수", "count"],
     "stabilize": ["손떨림보정", "흔들림보정"],
+    "wan": ["사진움직임", "사진입체움직임", "입체움직임", "wan"],
     "words": ["나오는이름", "나오는말", "이름들", "고유명사", "용어", "words"],
 }
 _LOOKUP = {alias.lower(): key for key, aliases in _KEYS.items() for alias in aliases}
@@ -185,7 +186,7 @@ def parse_info_text(text: str) -> tuple[dict, dict, list[str]]:
             opts["show_title"] = _yes(val)
         elif key == "fillers":                             # "군말: 빼기" / "군말: 남기기"
             opts["fillers"] = not re.search(r"남|그대로|살|아니|안|off|no", val.lower())
-        elif key in ("sound", "stabilize"):
+        elif key in ("sound", "stabilize", "wan"):
             opts[key] = "off" if re.search(r"끄|끔|없|빼|아니|안|off|no|x", val.lower()) else "auto"
         elif key == "count":
             n = _num(val)

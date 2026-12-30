@@ -180,7 +180,7 @@ def manifest_of(res: Result, tl: Timeline, opt: Options, summary: str, *, title:
         "outputs": {k: {"video": str(v["video"].resolve()), "cover": str(v["cover"].resolve()),
                         "width": v["width"], "height": v["height"]} for k, v in res.outputs.items()},
         "youtube_caption": youtube_text(title, post_caption, hashtags) if "16:9" in res.outputs else None,
-        "tts_engines": engines, "ai_voice": any(e in ("edge", "gtts") for e in engines),
+        "tts_engines": engines, "ai_voice": any(e in ("edge", "gtts") for e in engines), "ai_motion": tl.ai_motion,
         "sponsored": info.sponsored, "script_source": source, "qc": summary, "created_at": datetime.now().isoformat(timespec="seconds"),
     }
 

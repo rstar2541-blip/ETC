@@ -116,8 +116,10 @@ class VideoInfo:
     created: str          # 촬영 시각 (있으면)
     codec: str = ""
     turn: int = 0         # 더 돌릴 방향: 시계 방향 90도 단위 (1 = 오른쪽으로, 3 = 왼쪽으로)
+    ai: bool = False      # 우리 도구가 AI 로 만들었다고 적어 둔 영상
 
 
+AI_MARK = "AI-generated"      # AI 로 만든 영상 파일의 메모(comment)에 적는 말. 릴스에 쓰면 업로드 정보에 AI 표시가 켜진다
 _STD_FPS = [24000 / 1001, 24.0, 25.0, 30000 / 1001, 30.0, 48.0, 50.0, 60000 / 1001, 60.0, 120000 / 1001, 120.0, 240.0]
 
 
@@ -178,7 +180,8 @@ def video_info(path: Path) -> VideoInfo:
     tags = {k.lower(): v for k, v in {**(vs.get("tags") or {}), **((info.get("format") or {}).get("tags") or {})}.items()}
     created = str(tags.get("com.apple.quicktime.creationdate") or tags.get("creation_time") or "")
     return VideoInfo(w, h, dur, fps, any(s.get("codec_type") == "audio" for s in streams), vfr, hdr, matrix,
-                     str(vs.get("color_range") or "") in ("pc", "jpeg"), created, str(vs.get("codec_name") or ""))
+                     str(vs.get("color_range") or "") in ("pc", "jpeg"), created, str(vs.get("codec_name") or ""),
+                     ai=str(tags.get("comment") or "").startswith(AI_MARK))
 
 
 # ---------------------------------------------------------------- 프레임 읽기

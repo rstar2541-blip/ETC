@@ -17,6 +17,7 @@
 | 색감 | 원본 | `--look none` |
 | 워터마크 | 없음 | `--watermark` |
 | 엔딩 카드 | 없음 (원하면 `--outro`) | `--outro` |
+| 사진 움직임 | Wan 2.2 (설치된 PC 에서 알아서, 원본 화소 그대로) | `--wan auto` |
 | 품질 | 본편 crf 18 slow, 확인용은 `--draft` | `--draft` |
 
 ## 기록 (결정·변경)
@@ -27,11 +28,14 @@
   모든 방식이 타임라인 하나를 쓰고 완성본을 스스로 검수한다. 결과가 아쉬우면 `edit.json`·`script.json` 을 고쳐 다시 만든다.
 
 - 2026-12: 힉스필드 사용을 끝내고 freefield(내 그래픽카드로 도는 무료 AI: 배경음악·효과음·사진 선명하게·누끼·사진 움직임)로 바꿈.
-  MiniMax H3 와 그 모델로 도는 Openjutsu·Imagination Studio 영상 기능은 한국에서 사용 허가가 없어 설치하지 않음 (SKILL.md K).
+  MiniMax H3 와 그 모델로 도는 Openjutsu·Imagination Studio 영상 기능은 한국에서 사용 허가가 없어 설치하지 않음 (SKILL.md L).
+
+- 2026-12: **메인 AI 영상 도구를 Wan 2.2 로** 정함 (`install_wan.bat`, 내 그래픽카드, Apache-2.0). 릴스의 사진 컷에 자동으로 쓴다.
+  움직임만 Wan 에서 가져오고 화소는 원본 사진 그대로 쓴다 (AI 영상을 그대로 쓰면 상품에 없던 물건·글자가 생기는 것을 확인함). freefield 는 음악·효과음·선명하게·누끼만 맡는다.
 
 ## 개발 메모
 - 엔진: `review-reels/` (Python + ffmpeg). 클라우드 세션 Python 은 `/opt/reels-venv/bin/python`. 구조는 `review-reels/README.md` 8절.
-- 엔진을 고친 뒤에는 `cd review-reels && /opt/reels-venv/bin/python -m unittest discover -s tests` 를 돌린다 (약 1분).
+- 엔진을 고친 뒤에는 `cd review-reels && /opt/reels-venv/bin/python -m unittest discover -s tests` 를 돌린다 (약 4분, 파일별로 나눠 동시에 돌리면 1분 반).
 - 가족·아이가 나오는 소재는 커밋하거나 외부 서비스로 보내지 않는다.
 - 결과물은 `review-reels/output/` 또는 `/mnt/user-data/outputs/` 에 둔다 (저장소에 올리지 않음).
 - `reels-inbox/` 에 폴더를 커밋하면 GitHub Actions 가 렌더한다 (공개 저장소면 소재가 공개됨에 주의).

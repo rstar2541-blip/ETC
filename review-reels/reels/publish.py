@@ -46,7 +46,7 @@ def metricool_info(manifest: dict, media_url: str, at: str, tz: str, mode: str =
         warnings.append("협찬 리뷰인데 #광고/#협찬 표기가 없습니다.")
 
     if ai_label is None:
-        ai_label = bool(manifest.get("ai_voice"))
+        ai_label = bool(manifest.get("ai_voice") or manifest.get("ai_motion"))
     ig: dict = {"type": reel_type, "showReelOnFeed": True, "isAiGenerated": ai_label}
     if collaborators:
         ig["collaborators"] = [{"username": u.lstrip("@"), "deleted": False} for u in collaborators]

@@ -56,6 +56,7 @@ class Media:
     keytimes: list[float] = field(default_factory=list)
     created: str = ""                          # 촬영 시각 (있으면)
     side: int = 0                              # 옆으로 누운 영상으로 보이면 바로 세울 방향 (시계 방향 90도 횟수)
+    motion: object = field(default=None, repr=False)      # 사진에 입힐 입체 움직임 (depth_move.Motion · Wan 2.2)
     _burned: object = field(default=False, repr=False)
 
     @property

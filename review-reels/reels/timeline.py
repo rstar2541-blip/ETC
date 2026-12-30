@@ -112,6 +112,7 @@ class Timeline:
     caption_y: dict[str, int] = field(default_factory=dict)
     fade_out: float = 0.0                   # 마지막에 화면을 어둡게 (초)
     outro_frames: int = 0                   # 마지막 컷 뒤에 붙는 엔딩 카드 길이 (겹치는 부분 제외)
+    ai_motion: bool = False                 # 사진 움직임을 AI(Wan 2.2)로 만들었다 (올릴 때 AI 표시)
     notes: list[str] = field(default_factory=list)
 
     @property

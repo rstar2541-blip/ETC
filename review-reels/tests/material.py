@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import sys
 import tempfile
 from functools import lru_cache
@@ -11,6 +12,7 @@ import cv2
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+os.environ["WAN_HOME"], os.environ["WAN_URL"] = str(Path(tempfile.gettempdir()) / "wan_not_here"), ""     # 이 PC 에 깔린 Wan 2.2 를 시험에 쓰지 않는다
 
 from reels import ff  # noqa: E402
 from reels.audio import encode  # noqa: E402

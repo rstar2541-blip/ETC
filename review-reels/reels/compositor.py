@@ -203,7 +203,10 @@ def shot_frames(shot: Shot, m: Media, view: View, cv: Canvas):
                 fr = src.at(float(view.times[k]))
             else:
                 fr = img
-            out = cv2.warpAffine(fr, view.mats[k], (rw, rh), flags=interp, borderMode=cv2.BORDER_REPLICATE)
+            if view.turn is not None:
+                out = m.motion.draw(fr, view.mats[k], (rw, rh), float(view.turn[k]))
+            else:
+                out = cv2.warpAffine(fr, view.mats[k], (rw, rh), flags=interp, borderMode=cv2.BORDER_REPLICATE)
             if lut is not None:
                 out = cv2.LUT(out, lut)
             if bg is not None:
@@ -221,7 +224,8 @@ def shot_frames(shot: Shot, m: Media, view: View, cv: Canvas):
 def frame_at(shot: Shot, m: Media, view: View, cv: Canvas, k: int) -> np.ndarray:
     """컷의 k번째 프레임 한 장만 그린다 (엔딩 배경·검수용)."""
     k = int(np.clip(k, 0, len(view.mats) - 1))
-    one = View(view.mode, view.region, view.dec, view.mats[k:k + 1], view.times[k:k + 1], view.scale)
+    one = View(view.mode, view.region, view.dec, view.mats[k:k + 1], view.times[k:k + 1], view.scale,
+               turn=None if view.turn is None else view.turn[k:k + 1])
     gen = shot_frames(shot, m, one, cv)
     try:
         return next(gen)

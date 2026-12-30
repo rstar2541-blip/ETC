@@ -314,6 +314,7 @@ footer { text-align: center; color: var(--muted); font-size: 12px; padding: 8px 
         </div></div>
       <div><label for="watermark">워터마크 (선택)</label><input id="watermark" type="text" placeholder="예) @my_review"></div>
       <div style="display:flex;flex-direction:column;justify-content:end;gap:6px">
+        <label class="check" id="wanBox"><input id="wan" type="checkbox" checked> 사진을 입체로 움직이기 (Wan 2.2, 처음 한 번은 사진마다 시간이 걸려요)</label>
         <label class="check" data-in="review talk montage"><input id="outro" type="checkbox"> 엔딩 카드 (저장하고 팔로우)</label>
         <label class="check"><input id="draft" type="checkbox"> 빠른 미리보기 (절반 크기 초안)</label></div>
     </div>
@@ -493,6 +494,7 @@ function loadPlan(job) {
   state.media = job.media; state.mode = job.mode; state.script = job.script; state.plan = job.plan; state.touched = {};
   const d = job.mode === 'review' ? job.script : job.plan;
   $$('[data-in]').forEach(el => el.classList.toggle('hidden', !el.dataset.in.split(' ').includes(job.mode)));
+  $('#wanBox').classList.toggle('hidden', !job.wan || !job.media.some(m => m.kind === 'image'));
   $('#planName').textContent = NAME[job.mode];
   $('#titleBox').classList.toggle('hidden', job.mode === 'shorts');
   $('#title').value = d.title || '';
@@ -658,7 +660,7 @@ $('#render').addEventListener('click', async () => {
     voice: radio('voice'), rate: +$('#rate').value, frame_mode: radio('frame'), transition: radio('tr'), pace: radio('pace'), style: radio('style'),
     sound: $('#sound').checked ? 'auto' : 'off', subtitle_style: radio('subs'), show_title: $('#showTitle').checked,
     original_audio: +$('#origAudio').value / 100, bgm_volume: +$('#bgmVol').value / 100, aspect: radio('aspect'), look: radio('look'),
-    watermark: $('#watermark').value.trim(), outro: $('#outro').checked ? 'on' : 'off', quality: $('#draft').checked ? 'draft' : 'final',
+    watermark: $('#watermark').value.trim(), outro: $('#outro').checked ? 'on' : 'off', wan: $('#wan').checked ? 'auto' : 'off', quality: $('#draft').checked ? 'draft' : 'final',
   };
   const fd = new FormData(), bgm = $('#bgm2').files[0], voices = [...$('#voices').files];
   if (bgm) { fd.append('bgm', bgm, bgm.name); state.hadBgm = true; state.bgmName = bgm.name; }

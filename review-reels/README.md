@@ -12,7 +12,7 @@
 
 어느 방식이든 똑같이 해 주는 일
 
-- **화면**: 흔들림·흐림·어두움이 적은 구간을 고르고, 손떨림을 바로잡고, 얼굴과 제품이 잘리지 않게 틀을 잡아요. 느린 화면은 중간 그림을 만들어 부드럽게 이어요.
+- **화면**: 흔들림·흐림·어두움이 적은 구간을 고르고, 손떨림을 바로잡고, 얼굴과 제품이 잘리지 않게 틀을 잡아요. 느린 화면은 중간 그림을 만들어 부드럽게 이어요. 내 PC 에 [Wan 2.2](#6-내-그래픽카드로-도는-무료-ai) 를 설치하면 멈춘 사진도 입체로 움직여요.
 - **자막**: 뜻이 끊기지 않는 곳에서 나누고, 읽는 단어를 노랗게 보여 주고, 얼굴·제품·인스타 버튼을 피해서 놓아요.
 - **소리**: 말이 나오기 조금 전부터 배경음악을 줄이고, 인스타 권장 음량(-14 LUFS)에 맞춰요.
 - **검수**: 다 만든 영상을 처음부터 끝까지 다시 보며 멈춘 화면·번쩍임·떨림·검은 화면·말 중간 컷·자막 속도·음량을 재고, `report.md` 에 컷마다 고른 이유와 함께 적어요.
@@ -138,6 +138,7 @@ python make_reel.py 사진폴더/ --name "치즈 돈까스" --category food --pr
 | `--jcut 0.2` | J컷: 다음 장면 목소리가 화면 전환보다 0.2초 먼저 |
 | `--cover-at 0` | 표지 시점(초). 기본 0 = 첫 프레임 (제목이 0초부터 보여 그대로 표지) |
 | `--stabilize off` / `--match off` | 손떨림 보정 끄기 / 어둡거나 밝은 컷 밝기 맞추기 끄기 |
+| `--wan off` | 사진 컷을 Wan 2.2 로 입체로 움직이지 않고 확대·이동만 (6절) |
 | `--voice-clean auto` | 외부 음성: 잡음 제거(잡음 있을 때) → 0.3초 넘는 쉼 줄이기 → 장면끼리 음량 맞추기 |
 | `--align auto` | 외부 음성 자막 타이밍: Whisper → (안 되면) 말소리 구간 비례 |
 
@@ -189,18 +190,46 @@ python make_shorts.py 라이브.mp4 -o 쇼츠 --pick picks.json --aspect both  #
 - 자막 폰트를 바꾸려면 `fonts/Pretendard-ExtraBold.otf` 를 다른 폰트로 바꾸고 `reels/fonts.py` 의 이름을 수정하세요.
 - 15~30초 분량이 끝까지 보는 비율이 높습니다. 계획 화면에 예상 길이가 표시됩니다.
 
-## 6. 내 그래픽카드로 무료 AI 쓰기 (freefield, 선택)
+## 6. 내 그래픽카드로 도는 무료 AI
 
-[freefield](https://github.com/neuregex/freefield)(MIT)를 설치하면 배경음악 만들기, 사진 선명하게 키우기, 누끼, 멈춘 사진에 카메라 움직임 주기를 **내 PC 에서 무료로** 할 수 있어요. 소재가 밖으로 나가지 않고 크레딧도 없습니다.
+### Wan 2.2 — 메인 AI 영상 도구
+[Wan 2.2](https://github.com/Wan-Video/Wan2.2)(Apache-2.0)를 설치하면 릴스의 **사진 컷이 알아서 입체로 움직여요.** 가까운 것과 먼 것이 다르게 움직여서, 사진 한 장이 카메라로 다가가며 찍은 영상처럼 보입니다.
+크레딧이 없고, 사진이 PC 밖으로 나가지 않고, 협찬·광고 영상에도 쓸 수 있는 허가입니다.
+
+**설치 (Windows, 한 번)**: `install_wan.bat` 더블클릭 → 그래픽카드와 빈 공간을 확인한 뒤 받을 것을 보여 주고, 동의하면 설치하고 시험 영상까지 만들어 봅니다. 끊겨도 다시 실행하면 이어서 받아요.
+
+| 필요한 것 | |
+|---|---|
+| 그래픽카드 | NVIDIA RTX 20 시리즈 이상, 그래픽 메모리 8GB 이상 (드라이버 580 이상) |
+| 메모리(RAM) | 16GB 이상, 32GB 권장 |
+| 빈 공간 | 약 25GB (SSD 권장). `C:\review-reels-wan` 에 설치하고, 모자라면 다른 드라이브를 찾아요 (`--dir D:\wan` 으로 정할 수 있음) |
+
+- **설치만 해 두면 됩니다.** 웹 화면과 명령줄 모두 사진 컷에 자동으로 쓰고, 다 쓰면 그래픽카드를 비워 줘요. 끄려면 `--wan off`, 웹은 "사진을 입체로 움직이기" 해제, info.txt 는 `사진움직임: 아니오`.
+- **상품의 글자·색·모양은 바뀌지 않아요.** AI 영상을 그대로 쓰면 상품에 없던 물건이나 글자가 생기는 것을 시험에서 확인해서, 움직임만 가져오고 화면의 화소는 언제나 원본 사진을 씁니다. 결과가 어색하면 스스로 버리고 확대·이동으로 만들어요.
+- 사람 얼굴이 있는 사진은 AI 로 움직이지 않고 확대·이동만 해요.
+- 처음 한 번은 사진마다 시간이 걸려요. RTX 3060 이면 한 장에 1분 안팎으로 어림합니다 ([공개된 측정값](https://insiderllm.com/guides/local-ai-video-rtx-3060-vs-3090/)으로 계산한 값이고, 직접 재 본 것은 아니에요). 만든 움직임은 결과 폴더의 `wan/` 에 남아서 고쳐서 다시 만들 때는 기다리지 않아요. 빠른 미리보기(`--draft`)는 새로 만들지 않아요.
+- 되는 PC 인지만 보기 `install_wan.bat --check` · 큰 모델(14B, 그래픽 메모리 24GB)까지 받기 `--big` · 지우기 `--remove`
+
+하나씩 만들 수도 있어요.
+
+```bash
+python -m reels.wan move 사진.jpg --camera in --seconds 3 -o 움직임.mp4     # 원본 화소 그대로, 카메라만 (in · out · left · right · up · down)
+python -m reels.wan move 풍경.jpg --live --text "gentle waves, drifting clouds" -o 살아있는풍경.mp4   # 물결·구름까지 움직임
+python -m reels.wan scene "steam rising from a mug, morning light" -o 분위기.mp4                       # 글로 만드는 분위기 영상
+```
+
+`--live` 와 `scene` 은 화면을 AI 가 새로 그립니다 (`--live` 에 `--text` 가 없으면 카메라만 움직여요). **리뷰하는 상품이나 사람이 나오는 화면에는 쓰지 마세요.** 만든 파일에는 AI 표시가 남아 업로드 정보에 자동으로 들어갑니다.
+
+### freefield — 배경음악·효과음·사진 선명하게·누끼 (선택)
+[freefield](https://github.com/neuregex/freefield)(MIT)를 설치하면 배경음악 만들기, 사진 선명하게 키우기, 누끼를 **내 PC 에서 무료로** 할 수 있어요. 소재가 밖으로 나가지 않고 크레딧도 없습니다.
 
 **설치 (Windows, 한 번)**: `install_freefield.bat` 더블클릭 → 그래픽카드와 디스크를 확인한 뒤 받을 것과 크기를 보여 주고, 동의하면 설치합니다.
 
 | 필요한 것 | |
 |---|---|
-| 그래픽카드 | NVIDIA RTX 20 시리즈 이상, 그래픽 메모리 8GB 이상 |
-| 메모리(RAM) | 사진 기능만은 16GB, 배경음악·효과음은 32GB, 카메라 움직임은 48GB 이상 |
-| 드라이버 | 580 이상 (NVIDIA 앱에서 업데이트) |
-| 빈 공간 | 사진만 약 26GB, 음악까지 약 55GB, 카메라 움직임까지 약 95GB (SSD 권장) |
+| 그래픽카드 | NVIDIA RTX 20 시리즈 이상, 그래픽 메모리 8GB 이상 (드라이버 580 이상) |
+| 메모리(RAM) | 사진 기능만은 16GB, 배경음악·효과음은 32GB 이상 |
+| 빈 공간 | 사진만 약 26GB, 음악까지 약 55GB (SSD 권장) |
 | 프로그램 | Docker Desktop (없으면 설치를 도와줍니다) |
 
 freefield 를 켜 둔 상태에서:
@@ -211,16 +240,14 @@ python -m reels.freefield music "warm acoustic, cozy kitchen" --seconds 32 -o bg
 python -m reels.freefield sound "butter sizzling in a pan" --seconds 6 -o sfx.wav       # 효과음
 python -m reels.freefield upscale 사진.jpg -o 선명.png              # 2배 크게 (--scale 4 는 4배)
 python -m reels.freefield cutout 제품.jpg -o 누끼.png               # 배경 지우기
-python -m reels.freefield move 사진.jpg --camera in -o 움직임.mp4     # 멈춘 사진에 카메라 움직임
 ```
 
 - 선명하게 키우면 **원본에 없던 질감이나 글자가 생길 수 있어요.** 작거나 흐린 사진일수록 심합니다. 원본과 나란히 보고, 제품이 달라 보이면 원본을 쓰세요.
 - 배경음악을 넣은 영상은 올릴 때 **AI 로 만든 음악이라고 표시**하세요 (음악 모델의 [사용 조건](https://huggingface.co/MiniMaxAI/MiniMax-Music3/blob/main/LICENSE)). 효과음 모델은 연 매출 100만 달러가 넘는 회사면 따로 허가가 필요해요.
-- 카메라 움직임은 한 번에 5분 넘게 걸려요.
 - 그래픽카드가 없으면 RunPod·Vast.ai 에서 시간제로 빌려 켠 뒤 받은 주소를 `FREEFIELD_URL` 에 넣으면 똑같이 쓸 수 있어요. 빌리는 요금이 따로 나오고, **사진이 그 서버로 전송되니** 가족 사진에는 쓰지 마세요.
-- 음악은 MiniMax-Music3, 효과음은 Stable Audio 3, 사진은 SeedVR2 와 BiRefNet, 카메라 움직임은 Wan 2.2 모델로 만들어요.
+- 음악은 MiniMax-Music3, 효과음은 Stable Audio 3, 사진은 SeedVR2 와 BiRefNet 모델로 만들어요.
 
-> **MiniMax H3 는 넣지 않았어요.** 이 모델의 [사용 허가](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)는 한국·미국·영국·EU 를 제외하고, 만든 영상을 쓰는 것도 막습니다 (2026-12-25 확인). 그래서 이 모델로 도는 Openjutsu, Imagination Studio 의 영상 기능, freefield 의 H3 앱도 쓰지 않습니다.
+> **MiniMax H3 는 넣지 않았어요.** 이 모델의 [사용 허가](https://huggingface.co/MiniMaxAI/MiniMax-H3/blob/main/LICENSE)는 한국·미국·영국·EU 를 제외하고, 만든 영상을 쓰는 것도 막습니다 (2026-12-25 확인). 그래서 이 모델로 도는 Openjutsu, Imagination Studio 의 영상 기능, freefield 의 H3 앱도 쓰지 않고, 영상은 Wan 2.2 로 만듭니다.
 
 ## 7. Claude + 연결된 MCP 로 더 하기
 
@@ -232,6 +259,7 @@ Claude Code 에서 이 저장소를 열면 `.claude/skills/review-reels` 스킬�
 | 대본을 사진 보고 쓰기 | Claude 자체 | API 키 없이도 됨 |
 | **내 목소리** · 다른 AI 음성 | 녹음하거나 만든 파일을 장면별로 넣기 (`--voice-dir`) | 잡음 제거·음량 맞추기는 자동, 심한 잡음은 Adobe 음성 보정 |
 | 어두운 음식 사진 보정 · 제품 흰 배경 누끼 | Adobe 자동 톤 · 배경 제거 | |
+| 멈춘 사진을 움직이는 영상으로 · 분위기 컷 | Wan 2.2 (6절) | 내 그래픽카드로 무료 |
 | 저작권 걱정 없는 배경음악 | freefield (6절) | 내 그래픽카드로 무료 |
 | 인스타 유행 음원 고르기 | Spotify 검색 → Metricool 예약 시 인스타 음원 연결 | 인스타 비즈니스 계정만 |
 | 완성 영상 보관 | Google Drive | 커넥터는 파일당 약 3MB → 원본은 아래 '드라이브 보관' 참고 |
@@ -263,7 +291,8 @@ review-reels/
 ├─ make_reel.py        리뷰 (대본 + AI 음성)
 ├─ make_shorts.py      긴 영상 → 쇼츠 여러 개
 ├─ run_folder.py       폴더 하나 → 영상 (GitHub Actions 가 사용)
-├─ install_freefield.bat · .ps1   (선택) 내 그래픽카드로 무료 AI 를 쓰게 freefield 설치
+├─ install_wan.bat     메인 AI 영상 도구 Wan 2.2 설치 (reels/wan_setup.py)
+├─ install_freefield.bat · .ps1   (선택) 배경음악·선명하게·누끼용 freefield 설치
 ├─ static/index.html   올리기 · 계획 확인 · 결과 화면
 ├─ motion/             (선택) Remotion 엔딩 카드 프로젝트
 ├─ tests/              시험 (python -m unittest discover -s tests)
@@ -292,7 +321,11 @@ review-reels/
    ├─ qc.py            완성본 검수 · 편집 리포트 · 한눈에 보기
    ├─ motion.py        엔딩 카드 (내장 스프링 애니메이션 / Remotion)
    ├─ privacy.py       얼굴 모자이크·블러
-   ├─ freefield.py     freefield 불러 쓰기 (배경음악·효과음·선명하게·누끼·사진 움직임)
+   ├─ wan.py           Wan 2.2 켜고 끄기 · 사진→영상 · 글→영상 (ComfyUI)
+   ├─ wan_setup.py     Wan 2.2 설치 (PC 확인 · 이어받기 · 지문 확인 · 시험)
+   ├─ depth_move.py    Wan 영상에서 움직임만 배워 원본 사진에 입히기
+   ├─ animate.py       사진 컷에 그 움직임 붙이기 (마무리 단계에서)
+   ├─ freefield.py     freefield 불러 쓰기 (배경음악·효과음·선명하게·누끼)
    ├─ publish.py       publish.json → Metricool 예약 값 · 업로드용 미리보기본
    ├─ folder.py        info.txt(한국어 "항목: 값") 읽기
    └─ pipeline.py      리뷰의 전체 흐름 · 결과 파일

@@ -1,19 +1,18 @@
 ﻿# freefield 설치 (Windows · NVIDIA 그래픽카드)
 #
 #   install_freefield.bat 을 더블클릭하거나:
-#   powershell -ExecutionPolicy Bypass -File install_freefield.ps1 [-CheckOnly] [-Move] [-Yes] [-Undo]
+#   powershell -ExecutionPolicy Bypass -File install_freefield.ps1 [-CheckOnly] [-Yes] [-Undo]
 #
 #   -CheckOnly  이 PC 에서 되는지와 받을 것만 보여 주고 끝냄 (아무것도 설치하지 않음)
-#   -Move       '멈춘 사진에 카메라 움직임' 모델도 함께 받기
 #   -Yes        묻지 않고 설치
 #   -Undo       이 파일이 남긴 고정 설정 지우기 (freefield 자체는 바탕화면 창에서 uninstall)
 #
 # 하는 일: 그래픽카드·드라이버·디스크를 확인하고, freefield 공식 실행 파일(start.ps1)을 검토한 버전 그대로 받아
 # 파일이 바뀌지 않았는지 확인한 뒤 실행한다. 모델은 배경음악·효과음·사진 선명하게·누끼에 필요한 것만 받는다.
-# MiniMax H3 묶음(video-h3)은 받지 않는다. 모델 사용 허가가 한국을 제외한다.
+# 멈춘 사진을 움직이는 일은 Wan 2.2 가 하므로(install_wan.bat) 영상 묶음은 받지 않는다. MiniMax H3 묶음은 사용 허가가 한국을 제외한다.
 # Windows PowerShell 5.1 과 7 에서 돈다.
 
-param([switch]$CheckOnly, [switch]$Move, [switch]$Yes, [switch]$Undo)
+param([switch]$CheckOnly, [switch]$Yes, [switch]$Undo)
 
 $ErrorActionPreference = 'Stop'
 try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch {}
@@ -129,26 +128,16 @@ $ram = Get-RamGb                              # 0 = 알 수 없음
 if ($ram -gt 0) { Say 'ok' ('메모리(RAM): {0}GB' -f $ram) }
 
 # freefield 가 카드 크기별로 재어 둔 결과(docs/vram-map.json)를 따른다. Ram = 도는 동안 쓰는 메모리(GB).
-# 카메라 움직임의 전체 버전은 8·12·16GB 카드에서 메모리 부족으로 실패하고, 작은 버전(-lite)은 모두 된다.
 $packs = @(@{ Id = 'upscale'; Gb = 5.1; Ram = 12; What = '사진 선명하게 키우기 · 누끼'; Lic = 'Apache-2.0 · MIT' })
 if ($card.Gb -ge 23) {
   $audio = @{ Id = 'audio'; Gb = 29.3; Ram = 26; What = '배경음악 · 효과음'; Lic = 'MiniMax-Music3 · Stable Audio 커뮤니티 허가' }
-  $camera = @{ Id = 'video-wan-camera'; Gb = 40.1; Ram = 42; What = '멈춘 사진에 카메라 움직임'; Lic = 'Apache-2.0' }
 } else {
   $audio = @{ Id = 'audio-lite'; Gb = 26.0; Ram = 26; What = '배경음악 · 효과음'; Lic = 'MiniMax-Music3 · Stable Audio 커뮤니티 허가' }
-  $camera = @{ Id = 'video-wan-camera-lite'; Gb = 27.6; Ram = 38; What = '멈춘 사진에 카메라 움직임'; Lic = 'Apache-2.0' }
 }
 if ($ram -gt 0 -and $ram -lt 24) { Say 'warn' '배경음악 · 효과음은 메모리 32GB 이상이 필요해 뺐습니다. 사진 기능만 설치합니다.' } else { $packs += $audio }
 
 # ---------------------------------------------------------------- 2. 받을 것
 Say 'step' '2. 받을 것 (한 번만)'
-if (-not $Move -and -not $CheckOnly -and ($ram -eq 0 -or $ram -ge 48)) { $Move = Ask ("  '멈춘 사진에 카메라 움직임' 도 받을까요? (+{0:N0}GB)" -f $camera.Gb) $false }
-if ($ram -gt 0 -and $ram -lt 48) {
-  $k = 'plain'
-  if ($Move) { $k = 'warn' }
-  Say $k ('카메라 움직임은 메모리 48GB 이상에서 제대로 됩니다 (이 PC 는 {0}GB).' -f $ram)
-}
-if ($Move) { $packs += $camera }
 $total = 0.0
 foreach ($p in $packs) {
   $total += $p.Gb

@@ -18,6 +18,7 @@ from .timeline import FPS, Shot
 from .vision import GRID, camera_path, focus_point, gaussian_smooth, importance_span
 
 MAX_STAB_ZOOM = 1.10
+OPPOSITE = {"in": "out", "out": "in", "left": "right", "right": "left", "up": "down", "down": "up"}
 
 
 def ease(u: np.ndarray) -> np.ndarray:
@@ -40,6 +41,7 @@ class View:
     shake_before: float = 0.0                 # 화면 폭 대비 떨림 (보정 전/후)
     shake_after: float = 0.0
     extra: dict = field(default_factory=dict)
+    turn: np.ndarray | None = None            # (n,) 사진의 입체 움직임 진행도 0~1
 
 
 # ---------------------------------------------------------------- 어떤 틀로 보여 줄까
@@ -308,12 +310,16 @@ def plan_view(shot: Shot, m: Media, cv: Canvas, pre: int, post: int, path: Path4
         after = _jitter(P + D / np.array([sw, sw, 1, 1]), FPS)
         if before < 0.0004 and extra > 1.02:             # 원래 안정적인 컷은 건드리지 않는다
             D, extra, how, after = np.zeros((n, 4)), 1.0, "", before
+    u = ease(np.arange(n) / max(1, n - 1))
+    mo, turn = m.motion if m.kind == "image" else None, None
+    if mo is not None:                                   # 입체로 움직이는 동안 사진 바깥이 보이지 않게
+        turn = mo.turns(u, n / FPS, shot.move == OPPOSITE.get(mo.camera))
+        extra = max(extra, mo.margin(turn))
     extra = max(extra, floor)
     s = s0 * extra
 
     # 2) 카메라 움직임 (확대율과 이동)
-    u = ease(np.arange(n) / max(1, n - 1))
-    amt = max(0.0, shot.amount)
+    amt = max(0.0, shot.amount) * (0.5 if mo is not None else 1.0)
     z = np.ones(n)
     pan = np.zeros((n, 2))
     if shot.move == "in":
@@ -384,7 +390,7 @@ def plan_view(shot: Shot, m: Media, cv: Canvas, pre: int, post: int, path: Path4
     M[:, 1, 0], M[:, 1, 1] = si / kx, co / ky
     M[:, 0, 2] = rw / 2 - (co * ct[:, 0] - si * ct[:, 1]) - 0.5 + 0.5 * co / kx
     M[:, 1, 2] = rh / 2 - (si * ct[:, 0] + co * ct[:, 1]) - 0.5 + 0.5 * co / ky
-    return View(mode, region, (dw, dh), M, times, smax, how, before, after, {"extra_zoom": round(extra, 3)})
+    return View(mode, region, (dw, dh), M, times, smax, how, before, after, {"extra_zoom": round(extra, 3)}, turn)
 
 
 def importance_on_canvas(view: View, m: Media, cv: Canvas, k: int) -> np.ndarray:

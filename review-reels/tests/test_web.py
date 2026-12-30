@@ -36,7 +36,7 @@ class Web(unittest.TestCase):
     def test_montage_from_upload_to_download(self):
         job = self.upload([mt.clip("a.mp4", 1), mt.photo("c.jpg", 7)], options={"mode": "montage", "fit_seconds": 5, "title": "봄"}, info={})
         d = self.wait(job, "ready")
-        self.assertEqual((d["mode"], len(d["media"])), ("montage", 2))
+        self.assertEqual((d["mode"], len(d["media"]), d["wan"]), ("montage", 2, False))
         clips = {m["file"] for m in d["media"]}
         self.assertTrue(all(s["clip"] in clips for s in d["plan"]["shots"]))
         self.assertEqual(self.c.get(d["media"][0]["thumb"]).status_code, 200)

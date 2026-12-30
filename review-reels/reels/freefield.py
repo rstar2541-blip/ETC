@@ -1,4 +1,5 @@
-"""freefield 불러 쓰기: 내 그래픽카드로 도는 무료 AI 로 배경음악·효과음 만들기, 사진 선명하게 키우기, 누끼, 멈춘 사진에 카메라 움직임.
+"""freefield 불러 쓰기: 내 그래픽카드로 도는 무료 AI 로 배경음악·효과음 만들기, 사진 선명하게 키우기, 누끼.
+(멈춘 사진을 움직이는 영상으로 만드는 일은 Wan 2.2 가 한다: wan.py)
 
 freefield(https://github.com/neuregex/freefield, MIT)는 공개 모델을 내 PC 에서 돌리는 스튜디오다.
 install_freefield.bat 으로 설치하고 켜 두면 여기서 찾아 쓴다. 내 PC 에서 돌면 소재가 밖으로 나가지 않는다 (빌린 GPU 를 쓰면 그 서버로 간다).
@@ -8,7 +9,6 @@ install_freefield.bat 으로 설치하고 켜 두면 여기서 찾아 쓴다. �
   python -m reels.freefield sound "butter sizzling in a pan" --seconds 6 -o sfx.wav
   python -m reels.freefield upscale 사진.jpg -o 선명.png --scale 2
   python -m reels.freefield cutout 제품.jpg -o 누끼.png
-  python -m reels.freefield move 사진.jpg --camera in -o 움직임.mp4
 
 같은 PC 에서 켜져 있으면 저절로 찾는다. 빌린 GPU(RunPod·Vast.ai)면 받은 주소(…/?key=…)를 환경변수 FREEFIELD_URL 에 넣는다.
 
@@ -57,13 +57,7 @@ TOOLS = {
     "sound": Tool("sfx", "효과음 만들기", "Stable Audio 3"),
     "upscale": Tool("upscale", "사진 선명하게 키우기", "SeedVR2"),
     "cutout": Tool("remove-bg", "누끼 (배경 지우기)", "BiRefNet"),
-    "move": Tool("camera-moves", "멈춘 사진에 카메라 움직임", "Wan 2.2 Fun Camera"),
 }
-CAMERA = {"in": "Zoom In", "out": "Zoom Out", "left": "Pan Left", "right": "Pan Right", "up": "Pan Up", "down": "Pan Down"}
-# 사진 속 물건이 바뀌지 않게 하는 설명 (움직이는 것은 카메라뿐)
-STILL = ("Static scene. Only the camera moves, slowly and smoothly. The subject, its shape, size, color, texture, label and text "
-         "stay exactly as in the photo. No people, no hands, no added objects, natural light.")
-SIZES = (480, 640, 720, 832, 960)      # camera-moves 가 받는 가로·세로
 RANK = {"fits": 0, "offload": 1, "no": 2}   # freefield 가 카드 크기별로 재어 둔 결과: 들어감 · RAM 을 함께 씀 · 메모리 부족으로 실패
 
 
@@ -309,16 +303,9 @@ def _save(name: str, data: bytes, out: Path) -> Path:
     return out
 
 
-def best_size(w: int, h: int, most: float = 0.70e6) -> tuple[int, int]:
-    """사진과 비율이 가장 비슷하고 되도록 큰 영상 크기."""
-    want = w / h
-    pairs = [(a, b) for a in SIZES for b in SIZES if a * b <= most]
-    return min(pairs, key=lambda p: (round(abs(p[0] / p[1] / want - 1), 2), -p[0] * p[1]))
-
-
-def make(tool: str, out: Path, *, text: str = "", photo: Path | None = None, seconds: float = 30, scale: int = 2, camera: str = "in",
-         seed: int = -1, f: Freefield | None = None, log=print) -> Path:
-    """tool = music | sound | upscale | cutout | move. 결과 파일 경로를 돌려준다."""
+def make(tool: str, out: Path, *, text: str = "", photo: Path | None = None, seconds: float = 30, scale: int = 2, seed: int = -1,
+         f: Freefield | None = None, log=print) -> Path:
+    """tool = music | sound | upscale | cutout. 결과 파일 경로를 돌려준다."""
     import tempfile
 
     out = Path(out)
@@ -326,7 +313,7 @@ def make(tool: str, out: Path, *, text: str = "", photo: Path | None = None, sec
         raise FreefieldError("어떤 소리를 만들지 설명을 적어 주세요 (영어가 가장 정확합니다).")
     if tool == "cutout" and out.suffix.lower() in (".jpg", ".jpeg"):
         raise FreefieldError("누끼는 투명한 배경을 담을 수 있는 .png 로 저장하세요.")
-    src = _photo(photo) if tool in ("upscale", "cutout", "move") else None
+    src = _photo(photo) if tool in ("upscale", "cutout") else None
     f = f or find(log=log)
     with tempfile.TemporaryDirectory(prefix="freefield_") as tmp:
         files = {"image": _upright(src, Path(tmp))} if src else {}
@@ -336,14 +323,8 @@ def make(tool: str, out: Path, *, text: str = "", photo: Path | None = None, sec
             values = {"description": text, "category": "SFX", "seconds": int(min(180, max(1, round(seconds)))), "seed": seed}
         elif tool == "upscale":
             values = {"scale": scale, "seed": seed}
-        elif tool == "cutout":
-            values = {}
         else:
-            from PIL import Image
-
-            with Image.open(files["image"]) as im:
-                w, h = best_size(*im.size)
-            values = {"prompt": f"{text.strip()} {STILL}".strip(), "camera": CAMERA[camera], "speed": 0.6, "width": w, "height": h, "frames": 81, "seed": seed}
+            values = {}
         got = f.run(tool, values, files, log)
     done = _save(*got[0], out)
     log(f"✅ {done}")
@@ -351,8 +332,6 @@ def make(tool: str, out: Path, *, text: str = "", photo: Path | None = None, sec
         log("   인스타에 올릴 때 AI 로 만든 음악이라고 표시하세요 (음악 모델의 사용 조건).")
     elif tool == "upscale":
         log("   ⚠ 원본에 없던 질감이나 글자가 생길 수 있어요. 원본과 나란히 보고, 제품이 달라 보이면 원본을 쓰세요.")
-    elif tool == "move":
-        log("   물건의 모양과 글자가 바뀌지 않았는지 처음·가운데·끝을 확인하세요. 바뀌었으면 쓰지 마세요.")
     return done
 
 
@@ -375,14 +354,11 @@ def main(argv: list[str] | None = None) -> int:
         p = sub.add_parser(k, help=TOOLS[k].label)
         p.add_argument("text", help="어떤 소리인지 (영어가 가장 정확함)")
         p.add_argument("--seconds", type=float, default=30 if k == "music" else 6)
-    for k in ("upscale", "cutout", "move"):
+    for k in ("upscale", "cutout"):
         p = sub.add_parser(k, help=TOOLS[k].label)
         p.add_argument("photo", type=Path)
         if k == "upscale":
             p.add_argument("--scale", type=int, default=2, choices=[2, 4])
-        if k == "move":
-            p.add_argument("--camera", default="in", choices=list(CAMERA), help="다가가기 · 물러나기 · 왼쪽 · 오른쪽 · 위 · 아래")
-            p.add_argument("--text", default="", help="사진 설명 (선택, 영어)")
     for k, p in sub.choices.items():
         if k != "status":
             p.add_argument("-o", "--out", type=Path, required=True)
@@ -393,7 +369,7 @@ def main(argv: list[str] | None = None) -> int:
         f = find(a.url)
         if a.cmd == "status":
             return 0 if status(f) else 1
-        make(a.cmd, a.out, f=f, **{k: getattr(a, k) for k in ("text", "photo", "seconds", "scale", "camera", "seed") if hasattr(a, k)})
+        make(a.cmd, a.out, f=f, **{k: getattr(a, k) for k in ("text", "photo", "seconds", "scale", "seed") if hasattr(a, k)})
         return 0
     except FreefieldError as e:
         print(f"✕ {e}", file=sys.stderr)

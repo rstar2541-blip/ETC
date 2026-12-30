@@ -31,8 +31,8 @@ class Fake(ThreadingHTTPServer):
     def __init__(self):
         super().__init__(("127.0.0.1", 0), Handler)
         self.apps = {a["id"]: a for a in (
-            app("music"), app("remove-bg"), app("upscale"), app("sfx", {"kind": "pack", "pack": "audio", "gb": 29.3}),
-            app("camera-moves", None, {"pack": "video-wan-camera-lite", "needs": None},
+            app("music"), app("remove-bg"), app("sfx", {"kind": "pack", "pack": "audio", "gb": 29.3}),
+            app("upscale", None, {"pack": "upscale-lite", "needs": None},
                 {"8": {"full": "no", "lite": "offload"}, "16": {"full": "no", "lite": "offload"}, "24": {"full": "fits", "lite": "offload"}}))}
         self.gb, self.seen, self.polls, self.fail, self.out_url = 16.0, [], 0, False, ""
         threading.Thread(target=self.serve_forever, daemon=True).start()
@@ -68,7 +68,7 @@ class Handler(BaseHTTPRequestHandler):
             s.polls += 1
             done = s.polls > 1
             tool = s.seen[-1]["app"]
-            name = {"music": "song.wav", "camera-moves": "v.mp4"}.get(tool, "a.png")
+            name = {"music": "song.wav"}.get(tool, "a.png")
             return self.say(200, {"id": "run1", "status": ("failed" if s.fail else "succeeded") if done else "running", "progress": {"value": 0.5},
                                   "error": {"message": "out of memory"} if s.fail else None,
                                   "outputs": [{"file": name, "url": s.out_url or f"/api/history/run1/files/{name}"}] if done else []})
@@ -120,14 +120,14 @@ class Freefield(unittest.TestCase):
         self.assertNotIn("비밀".encode(), raw)
 
     def test_version_follows_the_card(self):
-        self.assertEqual(self.f.ready("move"), ("lite", ""))    # 16GB: 전체 버전은 메모리 부족으로 실패한다
+        self.assertEqual(self.f.ready("upscale"), ("lite", ""))  # 16GB: 전체 버전은 메모리 부족으로 실패한다
         self.s.gb = 24.0
-        self.assertEqual(ff.Freefield(f"{self.s.url}/?key={KEY}").ready("move"), ("full", ""))
-        self.s.apps["camera-moves"]["lite"]["needs"] = {"kind": "pack", "pack": "video-wan-camera-lite", "gb": 27.6}
+        self.assertEqual(ff.Freefield(f"{self.s.url}/?key={KEY}").ready("upscale"), ("full", ""))
+        self.s.apps["upscale"]["lite"]["needs"] = {"kind": "pack", "pack": "upscale-lite", "gb": 27.6}
         self.s.gb = 12.0
-        version, why = ff.Freefield(f"{self.s.url}/?key={KEY}").ready("move")
+        version, why = ff.Freefield(f"{self.s.url}/?key={KEY}").ready("upscale")
         self.assertIsNone(version)
-        self.assertIn("video-wan-camera-lite", why)
+        self.assertIn("upscale-lite", why)
 
     def test_missing_model_says_what_to_download(self):
         with self.assertRaisesRegex(ff.FreefieldError, "'audio' 묶음.*29GB"):
@@ -172,11 +172,6 @@ class Freefield(unittest.TestCase):
         with self.assertRaisesRegex(ff.FreefieldError, "파일이 없습니다"):
             self.make("upscale", "a.png", photo=Path("없음.jpg"))
 
-    def test_video_size_keeps_the_photo_shape(self):
-        for w, h in ((1080, 1920), (3024, 4032), (1000, 1000), (1920, 1080)):
-            a, b = ff.best_size(w, h)
-            self.assertLess(abs(a / b / (w / h) - 1), 0.04)
-
 
 class NotAllowedInKorea(unittest.TestCase):
     """MiniMax H3 는 사용 허가가 한국을 제외한다: 기능에도 설치 목록에도 들어가지 않아야 한다."""
@@ -185,8 +180,8 @@ class NotAllowedInKorea(unittest.TestCase):
         self.assertFalse({"h3-video", "h3-photo", "extend-video", "reshoot"} & {t.app for t in ff.TOOLS.values()})
         ps = (ROOT / "install_freefield.ps1").read_text(encoding="utf-8-sig")
         packs = re.findall(r"Id = '([\w-]+)'", ps)
-        self.assertGreaterEqual(len(packs), 5)
-        self.assertFalse([p for p in packs if "h3" in p])
+        self.assertGreaterEqual(len(packs), 3)
+        self.assertFalse([p for p in packs if "h3" in p or "video" in p])      # 영상은 Wan 2.2 가 한다
 
     def test_installer_is_pinned_and_readable_on_korean_windows(self):
         raw = (ROOT / "install_freefield.ps1").read_bytes()
