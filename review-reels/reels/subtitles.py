@@ -5,6 +5,7 @@
 - 16:9 (1920x1080): 상단 제목 위에서 48px, 자막 y≈945 (한 화면 최대 5단어·18자)
 - 자막 높이는 영상 전체에서 한 자리로 통일하되, 얼굴·제품을 많이 가리면 덜 가리는 자리로 옮긴다
 - 노란 강조 박스는 그 말이 나오는 순간에만, 그 장면에서 가장 덜 중요한 자리에 잠깐 뜬다
+- 사진에 붙이는 작은 글(날짜·장소)은 앨범처럼 사진 바로 아래에 둔다. 사진이 화면을 꽉 채우면 아래쪽 안전한 자리에 어두운 바탕을 깔고
 - 지금 읽는 단어는 노란색. 첫 프레임(0초)부터 제목이 보여 그대로 표지가 된다
 """
 
@@ -114,11 +115,13 @@ class Layout:
     max_words: int
     mark_size: int
     mark_pos: tuple[int, int]
+    note_size: int
+    note_y: int                    # 사진이 화면을 꽉 채웠을 때 작은 글의 자리
 
 
 LAYOUTS = {
-    "9:16": Layout(1080, 1920, 88, 1335, 68, 190, 80, 1195, 90, 12, 4, 34, (1035, 395)),
-    "16:9": Layout(1920, 1080, 70, 945, 56, 48, 64, 835, 160, 18, 5, 30, (1880, 36)),
+    "9:16": Layout(1080, 1920, 88, 1335, 68, 190, 80, 1195, 90, 12, 4, 34, (1035, 395), 58, 1530),
+    "16:9": Layout(1920, 1080, 70, 945, 56, 48, 64, 835, 160, 18, 5, 30, (1880, 36), 46, 960),
 }
 
 
@@ -315,12 +318,13 @@ def place(tl: Timeline, look_at, layout: str, lines_in_title: int = 1) -> None:
         spots += [(y_sub + half + hb + 22, 0.10)]
     ok = [(y, tax) for y, tax in spots if y - hb > title_bottom + 12 and y < L.h * (0.79 if layout == "9:16" else 0.97)
           and not (y - hb < y_sub + half and y > y_sub - half)] or [spots[0]]
-    if not tl.badges:
+    boxes = [b for b in tl.badges if b.kind == "box"]
+    if not boxes:
         return
 
     def bad(y: float, tax: float) -> float:              # 강조 박스 전체를 그 자리에 놓았을 때 가리는 정도
         got = []
-        for b in tl.badges:
+        for b in boxes:
             m = np.mean([look_at(t) for t in np.linspace(b.start + 0.1, b.end - 0.1, 3)], axis=0)
             v, f = _box(m, L, y - hb, y, min(0.85, 0.12 + 0.07 * len(b.text)))
             got.append(v + 2.0 * f)
@@ -329,8 +333,27 @@ def place(tl: Timeline, look_at, layout: str, lines_in_title: int = 1) -> None:
     first = bad(*ok[0])
     best = min(ok, key=lambda s: bad(*s))
     y = best[0] if bad(*best) < first * 0.65 else ok[0][0]   # 많이 나을 때만 옮긴다. 한 영상 안에서는 늘 같은 자리
-    for b in tl.badges:
+    for b in boxes:
         b.y[layout] = int(y)
+
+
+NOTE_SPOTS = {"9:16": [(1530, 0.0), (1400, 0.03), (440, 0.03)], "16:9": [(960, 0.0), (870, 0.03), (230, 0.03)]}
+
+
+def place_notes(tl: Timeline, regions: list[tuple[int, int, int, int]], look_at, layout: str, height: int) -> None:
+    """작은 글의 자리. 사진 아래 여백이 있으면 그곳, 없으면 사진 위에서 얼굴·손을 덜 가리는 자리.
+    regions = 컷마다 그림이 놓인 자리 (x, y, 폭, 높이), height = 그 화면의 높이."""
+    L = LAYOUTS[layout]
+    for b in tl.badges:
+        if b.kind == "note":
+            _, y, _, h = regions[tl.shot_at(b.start + 0.02)]
+            under = (y + h) * L.h / height + 0.75 * L.note_size + 26
+            b.y[layout], b.plate = int(under), under > L.note_y
+            if b.plate:
+                imp, half = look_at((b.start + b.end) / 2), 0.62 * L.note_size + 17
+                wide = min(0.85, 0.08 + 0.03 * len(b.text))
+                hidden = lambda y: (lambda v, f: v + 2 * f)(*_box(imp, L, y - half, y + half, wide))  # noqa: E731
+                b.y[layout] = min(NOTE_SPOTS[layout], key=lambda s: hidden(s[0]) + s[1])[0]
 
 
 # ---------------------------------------------------------------- ASS
@@ -349,6 +372,8 @@ Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour,
 Style: Sub,{family},{L.sub_size},&H00FFFFFF,&H00FFFFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,7,3,5,{L.margin_lr},{L.margin_lr},0,1
 Style: Title,{family},{L.title_size},&H00FFFFFF,&H00FFFFFF,&H40000000,&H40000000,-1,0,0,0,100,100,0,0,3,22,0,8,{L.margin_lr},{L.margin_lr},{L.title_margin},1
 Style: Emph,{family},{L.emph_size},&H00141414,&H00141414,&H0000E6FF,&H0000E6FF,-1,0,0,0,100,100,0,0,3,22,0,2,{L.margin_lr},{L.margin_lr},0,1
+Style: Note,{family},{L.note_size},&H00FFFFFF,&H00FFFFFF,&H70000000,&H90000000,-1,0,0,0,100,100,2,0,1,3,1,5,{L.margin_lr},{L.margin_lr},0,1
+Style: NotePlate,{family},{L.note_size},&H00FFFFFF,&H00FFFFFF,&H58000000,&H58000000,-1,0,0,0,100,100,2,0,3,17,0,5,{L.margin_lr},{L.margin_lr},0,1
 Style: Mark,{family},{L.mark_size},&H60FFFFFF,&H60FFFFFF,&H90000000,&H00000000,-1,0,0,0,100,100,0,0,1,2,0,9,40,40,40,1
 
 [Events]
@@ -363,22 +388,36 @@ def write_ass(path: Path, tl: Timeline, layout: str, font_family: str, font_file
     limit = L.w - 2 * L.margin_lr
     total = tl.duration
     out: list[str] = []
-    if clean_text(tl.title):
-        # 페이드 없이 0초부터 보이게 → 첫 프레임이 그대로 표지(제목 포함)가 된다
-        until = total if tl.title_until is None else tl.title_until
-        fade = "{\\fad(0,200)}" if tl.title_until is not None else ""
-        text = wrap_title(tl.title)
+
+    def heading(title: str, a: float, b: float, tag: str) -> None:
+        text = wrap_title(title)
         widest = max(width(x, L.title_size) for x in text.split("\\N"))
         if widest > L.w - 100:                            # 제목이 너무 길면 글자를 줄여서라도 안에 넣는다
             k = max(55, int(100 * (L.w - 100) / widest))
-            fade += f"{{\\fscx{k}\\fscy{k}}}"
-        out.append(f"Dialogue: 2,{_ts(0)},{_ts(until)},Title,,0,0,0,,{fade}{text}")
+            tag += f"{{\\fscx{k}\\fscy{k}}}"
+        out.append(f"Dialogue: 2,{_ts(a)},{_ts(b)},Title,,0,0,0,,{tag}{text}")
+
+    if clean_text(tl.title):
+        # 페이드 없이 0초부터 보이게 → 첫 프레임이 그대로 표지(제목 포함)가 된다
+        heading(tl.title, 0.0, total if tl.title_until is None else tl.title_until, "{\\fad(0,200)}" if tl.title_until is not None else "")
+    for b in tl.badges:
+        if b.kind == "title" and clean_text(b.text):
+            heading(b.text, b.start, b.end, "{\\fad(260,220)}")
     if clean_text(watermark):
         mx, my = L.mark_pos
         out.append(f"Dialogue: 3,{_ts(0)},{_ts(total)},Mark,,0,0,0,,{{\\an9\\pos({mx},{my})}}{_esc(clean_text(watermark))}")
     emph_pop = spring_pop(0.72, 320)
     for b in tl.badges:
         text = _esc(clean_text(b.text))
+        if b.kind == "title":
+            continue
+        if b.kind == "note":
+            w, x, y = width(text, L.note_size) + 2 * len(text), L.w // 2, b.y.get(layout, L.note_y)
+            k = f"\\fs{int(L.note_size * limit / w)}" if w > limit else ""
+            look = "NotePlate" if b.plate else "Note"
+            out.append(f"Dialogue: 1,{_ts(b.start)},{_ts(b.end)},{look},,0,0,0,,"
+                       f"{{\\move({x},{y + 14},{x},{y},0,360)\\fad(300,220){'' if b.plate else chr(92) + 'blur2'}{k}}}{text}")
+            continue
         w = width(text, L.emph_size) + 44
         k = f"\\fs{int(L.emph_size * (L.w - 80) / w)}" if w > L.w - 80 else ""
         out.append(f"Dialogue: 1,{_ts(b.start)},{_ts(b.end)},Emph,,0,0,0,,"

@@ -74,7 +74,9 @@ class Studio:
             return self.media
         ff.check_ffmpeg()
         self.progress(0.02, "사진·영상 보는 중… (흔들림·초점·얼굴·좋은 구간)")
-        self.media = prepare_media(self.paths, self.work, self.log, self.opt.turns(len(self.paths)))
+        review = self.reviewed or self.manual.strip() or self.script or self.opt.mode == "review"
+        self.media = prepare_media(self.paths, self.work, self.log, self.opt.turns(len(self.paths)),
+                                   paper=self.opt.prints != "off" and not review)
         return self.media
 
     def listen(self) -> dict[int, speech.Listening]:

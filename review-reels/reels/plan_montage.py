@@ -5,13 +5,14 @@
 - live     : 노래·연주처럼 현장 소리가 주인공일 때. 소리를 토막 내지 않고 길게 이어 가고, 소절 사이에서 부드럽게 넘어간다.
 - natural  : 둘 다 아닐 때. 현장음 크기를 고르게 맞추고 겹쳐 이으며 차분하게.
 공통: 찍은 순서대로, 흔들리거나 흐린 구간은 빼고, 같은 장면은 두 번 쓰지 않는다.
+앨범을 찍은 옛 사진은 맨 앞에 두고, 네컷 사진은 같은 자리에서 한 칸씩 빠르게 넘긴다.
 """
 
 from __future__ import annotations
 
 import re
 from bisect import bisect_left, bisect_right
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 
 import cv2
@@ -19,15 +20,17 @@ import numpy as np
 
 from . import ff
 from .audio import SR, decode, frame_db, noise_stats
+from .camera import OPPOSITE, crop_need
 from .config import Canvas
 from .media import Media
 from .music import Beats, analyze, tonality
 from .plan_review import Footage, _photo_move, _video_move, exposure_match
 from .plan_talk import same_frame
-from .timeline import FPS, Clip, Shot, Timeline
-from .vision import best_windows, gaussian_smooth, same_view, view_features
+from .timeline import FPS, Badge, Clip, Shot, Timeline
+from .vision import best_windows, focus_point, gaussian_smooth, same_view, view_features
 
 USABLE = 0.35
+FLIP = 0.8                 # 네컷 사진 한 칸을 보여 주는 시간(초)
 
 
 @dataclass
@@ -83,12 +86,73 @@ def _natural(name: str) -> list:
 
 
 def shooting_order(media: list[Media]) -> tuple[list[int], dict[int, float]]:
-    """찍은 순서. 시각이 없는 파일이 섞여 있으면 파일 이름 순서. (순서, 시각들)"""
+    """찍은 순서. 시각이 없는 파일이 섞여 있으면 파일 이름 순서. 앨범을 찍은 옛 사진은 맨 앞. (순서, 시각들)"""
+    old = [m for m in media if m.paper == "album"]
+    if old and len(old) < len(media):
+        (a, _), (b, at) = shooting_order(old), shooting_order([m for m in media if m.paper != "album"])
+        return a + b, at
     at = {m.index: _time_of(m) for m in media}
     known = {k: v for k, v in at.items() if v is not None}
-    if len(known) == len(media) and len(set(known.values())) > max(1, len(media) // 2):
+    files = len({m.origin if m.paper == "strip" else (m.index,) for m in media})          # 네컷 사진은 칸이 많아도 한 장
+    if len(known) == len(media) and len(set(known.values())) > max(1, files // 2):
         return sorted(known, key=known.get), known
     return [m.index for m in sorted(media, key=lambda m: _natural(m.src.name))], known
+
+
+# ---------------------------------------------------------------- 네컷 사진
+
+def strips_in(media: list[Media], ids: list[int]) -> dict[int, list[int]]:
+    """{첫 칸: 그 네컷 사진의 칸들}. 자리를 나눌 때는 첫 칸이 사진 전체를 대신한다."""
+    lead: dict[int, int] = {}
+    out: dict[int, list[int]] = {}
+    for k in ids:
+        if media[k].paper == "strip":
+            out.setdefault(lead.setdefault(media[k].origin, k), []).append(k)
+    return out
+
+
+def _same_strip(a: Media, b: Media) -> bool:
+    return a.paper == b.paper == "strip" and a.origin == b.origin
+
+
+def _flip(shots: list[Shot], strips: dict[int, list[int]], beats=()) -> list[Shot]:
+    """네컷 사진 자리를 칸 수만큼 나눈다. beats(초)가 있으면 박자에 맞춰 넘긴다."""
+    whole: list[Shot] = []
+    for s in shots:
+        if whole and s.media in strips and whole[-1].media == s.media:       # 자리를 여러 개 받았으면 하나로 잇는다
+            whole[-1].frames += s.frames
+        else:
+            whole.append(s)
+    out = []
+    for s in whole:
+        parts = strips.get(s.media, [s.media])
+        n = len(parts)
+        marks = [s.start, *(round(b * FPS) for b in beats if s.start + 4 < b * FPS < s.end - 4), s.end]
+        q = (len(marks) - 1) // n
+        edges = [marks[i * q] for i in range(n)] + [s.end] if q else [s.start + round(s.frames * i / n) for i in range(n + 1)]
+        for i, k in enumerate(parts):
+            out.append(replace(s, media=k, start=edges[i], frames=edges[i + 1] - edges[i], **({"trans": "cut", "trans_frames": 0} if i else {})))
+    return out
+
+
+def _hold_strips(shots: list[Shot], media: list[Media], cv: Canvas, rows: list[dict] | None = None) -> None:
+    """네컷 사진은 칸이 바뀌어도 크기·자리·밝기가 그대로여야 표정만 바뀌는 재미가 산다. 넘기는 내내 아주 천천히 다가간다."""
+    i = 0
+    while i < len(shots):
+        j = i + 1
+        while j < len(shots) and _same_strip(media[shots[j].media], media[shots[i].media]):
+            j += 1
+        run = [(s, media[s.media]) for s in shots[i:j]]
+        if run[0][1].paper == "strip":
+            need = max(crop_need(m, m.map_over(), m.faces, cv) for _, m in run)
+            x = float(np.median([focus_point(m.map_over(), m.faces)[0] for _, m in run]))
+            for n, (s, _) in enumerate(run):
+                s.frame = f"fit:{need:.2f}" if s.frame == "auto" else s.frame
+                s.focus = s.focus or (x, 0.5)
+                if not (rows and rows[i + n].get("move")):               # 사람이 적은 움직임은 그대로 둔다
+                    s.move, s.amount, s.zoom = "in", 0.015, s.zoom * 1.015 ** n
+                s.gamma = float(np.median([q.gamma for q, _ in run]))
+        i = j
 
 
 # ---------------------------------------------------------------- 공통 도구
@@ -108,10 +172,15 @@ def _scores(m: Media, length: float) -> list[float]:
     return [w.score for w in best_windows(m.scan, m.duration, length, limit=min(8, most), step=0.2)]
 
 
-def _share(media: list[Media], ids: list[int], total: int, length: float) -> dict[int, int]:
+def _slots(parts: list[int], length: float) -> int:
+    """네컷 사진 하나가 차지할 컷 자리 수."""
+    return max(1, round(len(parts) * FLIP / length))
+
+
+def _share(media: list[Media], ids: list[int], total: int, length: float, strips: dict[int, list[int]]) -> dict[int, int]:
     """컷 total 개를 소재마다 나눈다. 모두 한 번은 나오게 하고, 남는 자리는 다음으로 좋은 구간이 있는 소재에 준다.
     (성분표만 찍힌 소재처럼 두 번째 구간이 나쁘면 한 번만 쓰고, 길게 찍은 영상일수록 여러 번 쓴다)"""
-    sc = {k: _scores(media[k], length) for k in ids}
+    sc = {k: [0.95] * _slots(strips[k], length) if k in strips else _scores(media[k], length) for k in ids}
     got = {k: 0 for k in ids}
     tired = {k: 0.16 / max(1.0, media[k].duration / 12.0) for k in ids}
     for n in range(total):
@@ -174,14 +243,21 @@ def _hook(media: list[Media], ids: list[int], length: float, cv: Canvas) -> int 
 
 # ---------------------------------------------------------------- 1. 배경음악에 맞춰
 
+def _beats_until(b: Beats, total: float) -> list[float]:
+    """영상이 끝날 때까지의 박자. 음악이 짧으면 되풀이되므로 박자도 이어서 센다."""
+    p = b.period or 0.5
+    grid = [float(t) for t in b.beats if t >= -1e-6]
+    if len(grid) >= 6:
+        while grid[-1] < total + 2 * p:
+            grid.append(grid[-1] + p)
+    return grid
+
+
 def _beat_grid(b: Beats, total: float) -> list[float]:
     """컷이 들어갈 자리(초). 신나는 곳은 짧게, 조용한 곳은 길게. 첫 자리는 0."""
     p = b.period or 0.5
     step = min((k for k in (1, 2, 4, 8) if 1.15 <= k * p <= 2.7), key=lambda k: abs(k * p - 1.8), default=4)
-    grid = [float(t) for t in b.beats if t >= -1e-6]
-    if len(grid) >= 6:                                     # 음악이 짧으면 되풀이되므로 박자도 이어서 센다
-        while grid[-1] < total + 2 * p:
-            grid.append(grid[-1] + p)
+    grid = _beats_until(b, total)
     if len(grid) < 6 or b.confidence < 0.25:               # 박자가 없는 음악
         n = max(1, round(total / 2.3))
         return [total * i / n for i in range(n)]
@@ -205,7 +281,7 @@ def _beat_grid(b: Beats, total: float) -> list[float]:
 
 
 def _beat(media: list[Media], order: list[int], at: dict[int, float], music: str, total: float, cv: Canvas,
-          hook: bool, fixed: bool, log) -> tuple[list[Shot], Beats, float]:
+          hook: bool, fixed: bool, strips: dict[int, list[int]], log) -> tuple[list[Shot], Beats, float]:
     b = analyze(music)
     from .music import _start_point
 
@@ -213,7 +289,8 @@ def _beat(media: list[Media], order: list[int], at: dict[int, float], music: str
     rel = Beats(b.bpm, b.beats[b.beats >= start] - start, b.bars[b.bars >= start] - start, b.confidence,
                 b.energy[int(start * 10):], b.duration - start)
     cuts = _beat_grid(rel, total)
-    while not fixed and len(cuts) < len(order) and total < 60:       # 길이를 정하지 않았으면 모든 소재가 한 번은 나올 만큼
+    need = lambda: sum(_slots(strips[k], total / len(cuts)) if k in strips else 1 for k in order)  # noqa: E731
+    while not fixed and len(cuts) < need() and total < 60:           # 길이를 정하지 않았으면 모든 소재가 한 번은 나올 만큼
         total += rel.period * 4 if rel.period else 2.0
         cuts = _beat_grid(rel, total)
     edges = [round(t * FPS) for t in cuts] + [round(total * FPS)]
@@ -221,7 +298,7 @@ def _beat(media: list[Media], order: list[int], at: dict[int, float], music: str
     n = len(edges) - 1
     avg = total / n
     lead = _hook(media, order, avg, cv) if hook and n > max(4, len(order)) else None
-    count = _share(media, order, n - (lead is not None), avg)
+    count = _share(media, order, n - (lead is not None), avg, strips)
     if sum(count.values()) + (lead is not None) < n:       # 좋은 구간이 모자라면 억지로 채우지 않고 짧게 끝낸다
         n = sum(count.values()) + (lead is not None)
         edges = edges[: n + 1]
@@ -240,7 +317,7 @@ def _beat(media: list[Media], order: list[int], at: dict[int, float], music: str
         if shots and shots[-1].media == k and shots[-1].zoom < 1.05 and media[k].kind == "video":
             s.zoom, s.link = 1.18, True                    # 같은 영상이 이어지면 크기를 바꿔 다른 컷처럼
         shots.append(s)
-    return shots, b, start
+    return _flip(shots, strips, _beats_until(rel, total) if b.confidence >= 0.25 else ()), b, start
 
 
 # ---------------------------------------------------------------- 2. 공연·노래 (현장 소리가 주인공)
@@ -352,24 +429,29 @@ def _live(media: list[Media], order: list[int], ear: dict[int, Sounding], total:
 # ---------------------------------------------------------------- 3. 현장음 그대로
 
 def _plain(media: list[Media], order: list[int], at: dict[int, float], ear: dict[int, Sounding], total: float, cv: Canvas,
-           hook: bool, sound: bool, log) -> tuple[list[Shot], list[Clip]]:
-    ideal = {"image": 2.3, "video": 2.8}
-    short = {"image": 1.3, "video": 1.4}
-    while len(order) > 1 and sum(short[media[k].kind] for k in order) > total:   # 짧은 길이를 정했으면 덜 좋은 소재부터 뺀다
+           hook: bool, sound: bool, strips: dict[int, list[int]], log) -> tuple[list[Shot], list[Clip]]:
+    def span(k: int) -> tuple[float, float, float]:
+        """이 소재를 보여 줄 (가장 짧은, 알맞은, 가장 긴) 시간."""
+        if k in strips:
+            n = len(strips[k])
+            return 0.5 * n, FLIP * n, 1.1 * n
+        return (1.3, 2.3, 3.0) if media[k].kind == "image" else (1.4, 2.8, 3.8)
+
+    while len(order) > 1 and sum(span(k)[0] for k in order) > total:             # 짧은 길이를 정했으면 덜 좋은 소재부터 뺀다
         drop = min(order, key=lambda k: media[k].grade)
         log(f"길이에 맞추려고 {drop + 1}번 소재를 뺐습니다")
         order = [k for k in order if k != drop]
     n = max(len(order), int(round(total / 2.6)))
     lead = _hook(media, order, 1.8, cv) if hook and len(order) > 4 and n > len(order) else None
-    count = _share(media, order, n - (lead is not None), 2.6)
+    count = {**_share(media, order, n - (lead is not None), 2.6, strips), **{k: 1 for k in strips if k in order}}
     line = ([lead] if lead is not None else []) + [k for k in order for _ in range(count[k])]
-    size = [1.9 if i == 0 and lead is not None else ideal[media[k].kind] for i, k in enumerate(line)]
+    size = [1.9 if i == 0 and lead is not None else span(k)[1] for i, k in enumerate(line)]
     fit = total / sum(size)
     length = []
     for i, (k, L) in enumerate(zip(line, size)):
         m = media[k]
         if not (i == 0 and lead is not None):
-            L = float(np.clip(L * fit, short[m.kind], 3.0 if m.kind == "image" else 3.8))
+            L = float(np.clip(L * fit, span(k)[0], span(k)[2]))
         if m.kind == "video":
             L = min(L, m.duration / (0.95 * line.count(k)), m.duration * 0.98)
         length.append(max(0.4, L))
@@ -398,6 +480,7 @@ def _plain(media: list[Media], order: list[int], at: dict[int, float], ear: dict
                 s.zoom, s.link = 1.18, True
         shots.append(s)
         pos += f
+    shots = _flip(shots, strips)
     clips = []
     if sound:
         for i, s in enumerate(shots):
@@ -415,18 +498,20 @@ def _plain(media: list[Media], order: list[int], at: dict[int, float], ear: dict
 
 # ---------------------------------------------------------------- 전체
 
-def auto_length(media: list[Media], ids: list[int], style: str) -> float:
+def auto_length(media: list[Media], ids: list[int], style: str, strips: dict[int, list[int]] | None = None) -> float:
     """소재 양에 어울리는 길이(초)."""
+    strips = strips or {}
     if style == "live":
         return float(np.clip(sum(min(media[k].duration * 0.75, 22) for k in ids), 10, 45))
     cap = float(np.clip(36 / len(ids), 2.3, 24))           # 소재가 적으면 하나를 길게, 많으면 짧게
-    s = sum(min(cap, max(1.4, 0.6 * m.duration)) * (0.5 + 0.5 * m.grade) if m.kind == "video" else 2.3 for m in (media[k] for k in ids))
+    s = sum(min(cap, max(1.4, 0.6 * m.duration)) * (0.5 + 0.5 * m.grade) if m.kind == "video" else FLIP * len(strips.get(m.index, ())) or 2.3
+            for m in (media[k] for k in ids))
     return float(np.clip(s, 4, 60))
 
 
 def _twins(media: list[Media], ids: list[int]) -> dict[int, int]:
     """연달아 찍은 비슷한 사진 가운데 덜 좋은 것 {뺄 사진: 남긴 사진}. 소재가 적으면 다 쓴다."""
-    photos = [k for k in ids if media[k].kind == "image"]
+    photos = [k for k in ids if media[k].kind == "image" and media[k].paper != "strip"]
     if len(ids) < 6 or len(photos) < 2:
         return {}
     feats = dict(zip(photos, ff.parallel(lambda k: view_features(cv2.imread(str(media[k].preview or media[k].path))), photos, workers=3)))
@@ -457,6 +542,8 @@ def build(media: list[Media], *, music: str = "", length: float | None = None, c
         ids = [k for k in ids if k not in unused]
         if unused:
             log("쓰지 않은 소재: " + ", ".join(f"{k + 1}번({why})" for k, why in sorted(unused.items())))
+    strips = strips_in(media, ids)
+    ids = [k for k in ids if media[k].paper != "strip" or k in strips]
     ear = listen_all(media)
     if style == "auto":
         style = "beat" if music else "live" if sound and any(ear[k].live for k in ids) else "natural"
@@ -469,25 +556,26 @@ def build(media: list[Media], *, music: str = "", length: float | None = None, c
             if not ear[k].live and singing is ids:
                 ear[k] = Sounding(-20, -30, 2.0, 99)
     else:
-        total = length or auto_length(media, ids, style)
+        total = length or auto_length(media, ids, style, strips)
     beats = start = None
     clips: list[Clip] = []
     if style == "beat" and music:
-        shots, beats, start = _beat(media, ids, at, music, total, cv, hook, length is not None, log)
+        shots, beats, start = _beat(media, ids, at, music, total, cv, hook, length is not None, strips, log)
     elif style == "live":
         shots, clips, _ = _live(media, ids, ear, total, cv, log)
     else:
-        shots, clips = _plain(media, ids, at, ear, total, cv, hook, sound, log)
-    tl = _finish_plan(media, shots, clips, style, music, beats, start, title, match, len(ids))
+        shots, clips = _plain(media, ids, at, ear, total, cv, hook, sound, strips, log)
+    tl = _finish_plan(media, shots, clips, style, music, beats, start, title, match, len(ids), cv)
     seen = {x.media for x in shots}
     tl._unused = {**{k: "길이에 맞추려고 뺌" for k in ids if k not in seen}, **unused}
     return tl
 
 
 def _finish_plan(media: list[Media], shots: list[Shot], clips: list[Clip], style: str, music: str, beats: Beats | None,
-                 start: float | None, title: str, match: str, many: int) -> Timeline:
+                 start: float | None, title: str, match: str, many: int, cv: Canvas, rows: list[dict] | None = None) -> Timeline:
     if match == "auto":
         exposure_match(shots, media, by_clip=style == "live")
+    _hold_strips(shots, media, cv, rows)
     tl = Timeline("montage", shots[-1].end, shots, title=title, sound=clips)
     tl._style = style                                      # edit.json 에 적을 편집 방식 (저장되지 않음)
     tl.title_until = min(3.2, tl.frames / FPS * 0.4) if title else None
@@ -533,6 +621,15 @@ def _chosen(media: list[Media], rows: list[dict], ear: dict[int, Sounding], styl
         s = _shot(m, a, max(1, e - a), src, sp, cv, i, "지정한 구간")
         s.zoom = float(np.clip(float(r.get("zoom") or 1.0), 1.0, 2.5))
         s.sync = style == "live"
+        if re.fullmatch(r"fill|fit(:(0?\.\d+|1(\.0+)?))?", str(r.get("frame") or "")):
+            s.frame = r["frame"]
+        if r.get("move") in ("hold", *OPPOSITE):
+            s.move = r["move"]
+            s.amount = 0.0 if s.move == "hold" else s.amount or 0.06
+        if r.get("amount") is not None:
+            s.amount = float(np.clip(float(r["amount"]), 0.0, 0.8))
+        if isinstance(r.get("focus"), list) and len(r["focus"]) == 2:
+            s.focus = tuple(float(np.clip(float(v), 0, 1)) for v in r["focus"])
         if i and r.get("transition") in ("dissolve", "push_left", "push_right", "push_up", "dip"):
             s.trans, s.trans_frames = r["transition"], min(12, shots[-1].frames // 2, s.frames // 2)
         if shots and shots[-1].media == s.media and abs(shots[-1].src_in + shots[-1].src_len - s.src_in) < 0.06:
@@ -556,4 +653,18 @@ def _chosen(media: list[Media], rows: list[dict], ear: dict[int, Sounding], styl
                 clips.append(Clip(str(m.path), s.t0 - pre, s.src_in - pre, n + pre + post, vol, 2 * over if i else 0.1,
                                   2 * over if post else 0.7))
             i = j
-    return _finish_plan(media, shots, clips, style, music, beats, start, title, match, len({s.media for s in shots}))
+    tl = _finish_plan(media, shots, clips, style, music, beats, start, title, match, len({s.media for s in shots}), cv, rows)
+    tl._rows = rows                                        # 사람이 적은 글·구도를 계획표에 그대로 남긴다 (저장되지 않음)
+    for i, (s, r) in enumerate(zip(shots, rows)):
+        if str(r.get("text") or "").strip():
+            j = i + 1                                      # 네컷 사진이면 넘기는 동안 계속 보인다
+            while j < len(shots) and _same_strip(media[shots[j].media], media[s.media]) and not rows[j].get("text"):
+                j += 1
+            tl.badges.append(Badge(s.t0 + 0.12, shots[j - 1].t1 - 0.08, str(r["text"]), kind="note"))
+    heads = [i for i, r in enumerate(rows) if i and str(r.get("title") or "").strip()]
+    for i, j in zip(heads, [*heads[1:], None]):            # 장 제목: 첫 제목만큼 보이고, 마지막 컷이면 끝까지
+        end = tl.frames / FPS if i == len(rows) - 1 else min(shots[i].t0 + 3.2, shots[j].t0 if j else tl.frames / FPS)
+        tl.badges.append(Badge(shots[i].t0 + 0.1, end, str(rows[i]["title"]), kind="title"))
+        if tl.title_until is not None:
+            tl.title_until = min(tl.title_until, shots[heads[0]].t0)
+    return tl

@@ -20,7 +20,7 @@ from .mix import mix, to_aac
 from .motion import OutroInfo, render_outro
 from .music import Beats
 from .phrase import Tok
-from .subtitles import build_captions, clean_text, place, wrap_title, write_ass, write_srt, write_vtt
+from .subtitles import build_captions, clean_text, place, place_notes, wrap_title, write_ass, write_srt, write_vtt
 from .timeline import FPS, Timeline
 from .vision import best_windows
 
@@ -146,6 +146,7 @@ def finish(tl: Timeline, media: list[Media], work: Path, opt: Options, *, stem: 
             t.captions = build_captions(toks, cv.layout, str(font.file), t.cuts(), t.frames / FPS, t.names, t.breaks)
         lines = len(wrap_title(t.title).split("\\N")) if t.title else 0
         place(t, look_at, cv.layout, lines)
+        place_notes(t, [v.region for v in views], look_at, cv.layout, cv.h)
         ass = f"{stem}{cv.suffix}.ass"
         write_ass(work / ass, t, cv.layout, font.family, str(font.file), opt.subtitle_style, mark)
 

@@ -73,11 +73,13 @@ class Caption:
 
 @dataclass
 class Badge:
-    """노란 강조 박스."""
+    """화면에 잠깐 뜨는 글."""
     start: float
     end: float
     text: str
     y: dict[str, int] = field(default_factory=dict)   # 화면별 세로 위치
+    kind: str = "box"                                 # box = 노란 강조 박스 · note = 사진 아래의 작은 글 (날짜·장소) · title = 위쪽 제목 자리의 장 제목
+    plate: bool = False                               # note 가 사진 위에 겹쳐 어두운 바탕이 필요함
 
 
 @dataclass

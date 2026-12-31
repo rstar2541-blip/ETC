@@ -33,11 +33,13 @@ def check_plan(tl: Timeline, views: list[View], media: list[Media], cv_layout: s
     words = tl.words
     for i, s in enumerate(tl.shots):
         m = media[s.media]
-        if s.frames < 0.55 * FPS:
+        if s.frames < (0.28 if m.paper == "strip" else 0.55) * FPS:      # 네컷 사진은 일부러 빠르게 넘긴다
             own = s.sync and any(abs(c - e) < 0.1 for c in m.cuts for e in (s.src_in, s.src_in + s.src_len))
             out.append(_find("info" if own else "warn", f"컷이 {'원본부터' if own else '너무'} 짧음 ({s.frames / FPS:.2f}초)", s.t0))
         if views[i].shake_after > 0.0045:                  # 말·노래와 함께 찍힌 화면은 다른 구간으로 바꿀 수 없다
             out.append(_find("info" if s.sync else "warn", f"보정 뒤에도 떨림이 남음 (소재 {s.media + 1})", s.t0))
+        if m.side and not any(o.media == s.media for o in tl.shots[:i]):
+            out.append(_find("info", f"옆으로 누운 것 같음 (소재 {s.media + 1}). 맞다면 --turn 으로 세우기", s.t0))
         if views[i].scale > 2.2:
             out.append(_find("info", f"해상도가 낮아 {views[i].scale:.1f}배로 키움 (소재 {s.media + 1})", s.t0))
         if m.kind == "video" and s.src_in + s.src_len > m.duration + 0.12:

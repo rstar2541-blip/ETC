@@ -33,6 +33,9 @@
 - 2026-12: **메인 AI 영상 도구를 Wan 2.2 로** 정함 (`install_wan.bat`, 내 그래픽카드, Apache-2.0). 릴스의 사진 컷에 자동으로 쓴다.
   움직임만 Wan 에서 가져오고 화소는 원본 사진 그대로 쓴다 (AI 영상을 그대로 쓰면 상품에 없던 물건·글자가 생기는 것을 확인함). freefield 는 음악·효과음·선명하게·누끼만 맡는다.
 
+- 2026-12: 사진 모음 보완 — 앨범을 폰으로 찍은 사진은 여백을 잘라 펴고 세워서 맨 앞에, 네컷 사진은 칸마다 나눠 빠르게 넘긴다(`prints.py`, 끄기 `--prints off`).
+  `edit.json` 의 컷마다 작은 글(`text`)·장 제목(`title`)·구도(`zoom`·`focus`·`frame`·`move`)를 적을 수 있다. 색은 원본 그대로 둔다.
+
 ## 개발 메모
 - 엔진: `review-reels/` (Python + ffmpeg). 클라우드 세션 Python 은 `/opt/reels-venv/bin/python`. 구조는 `review-reels/README.md` 8절.
 - 엔진을 고친 뒤에는 `cd review-reels && /opt/reels-venv/bin/python -m unittest discover -s tests` 를 돌린다 (약 4분, 파일별로 나눠 동시에 돌리면 1분 반).

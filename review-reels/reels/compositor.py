@@ -211,7 +211,8 @@ def shot_frames(shot: Shot, m: Media, view: View, cv: Canvas):
                 out = cv2.LUT(out, lut)
             if bg is not None:
                 if src is not None or still is None:
-                    still = bg.draw(fr if lut is None else cv2.LUT(fr, lut))
+                    back = fr if m.backdrop is None else m.backdrop
+                    still = bg.draw(back if lut is None else cv2.LUT(back, lut))
                 full = still.copy()
                 full[y:y + rh, x:x + rw] = out
                 out = full
