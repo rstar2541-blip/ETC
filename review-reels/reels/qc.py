@@ -224,7 +224,7 @@ def write_report(path: Path, tl: Timeline, views: list[View], media: list[Media]
         L.append(f"- 음량 {meas['lufs']} LUFS · 최고 {meas['peak']} dBTP")
     if sound.get("music"):
         mu = sound["music"]
-        L.append(f"- 배경음악 {mu['bpm']:.0f} BPM, {mu['from']:.1f}초 지점부터 사용")
+        L.append(f"- 배경음악 {mu['bpm']:.0f} BPM, {mu['from']:.1f}초 지점부터 사용" if mu["bpm"] else "- 배경음악: 이 영상에 맞춰 쓴 곡을 그대로 사용")
     L += [f"- {n}" for n in tl.notes]
     L += ["", "## 검수", ""]
     L += [f"- {_MARK[f['level']]} " + (f"{f['t']:.1f}초: " if "t" in f else "") + f["what"] for f in finds] or ["- 문제 없음"]

@@ -7,8 +7,11 @@
   broll = 말 위에 얹는 설명 화면. over = 문장 번호, offset = 그 문장이 시작되고 몇 초 뒤, from = 소재의 몇 초부터.
 말이 없는 영상(montage)
   shots 의 순서 = 영상 순서. from = 소재의 몇 초부터, length = 몇 초 동안.
-  더 적을 수 있는 것: text = 사진 아래 작은 글(날짜·장소), title = 이 컷부터 위쪽에 뜨는 장 제목, big = 가운데에 잠깐 크게 뜨는 글(3·2·1), zoom = 1.2 (배율), focus = [0.5, 0.3] (가운데로 볼 점, 0~1),
-  frame = fill(꽉 채움) · fit(전체) · fit:0.8(80%만), move = in·out·left·right·up·down·hold, amount = 0.08 (움직임 크기),
+  맨 위의 music_from = 이 영상에 맞춰 쓴 음악일 때, 음악을 몇 초부터 쓸지 (컷을 박자로 옮기지 않고 음악도 그대로 쓴다).
+  더 적을 수 있는 것: text = 사진 아래 작은 글(날짜·장소), title = 이 컷부터 위쪽에 뜨는 장 제목, big = 가운데에 잠깐 크게 뜨는 글(3·2·1), stamp = 쾅 찍히는 빨간 도장("완료": 내레이션이 끝나는 순간), zoom = 1.2 (배율),
+  focus = [0.5, 0.3] (가운데로 볼 점, 0~1) 또는 움직이는 것을 따라갈 때 [[0, 0.6, 0.8], [1.5, 0.3, 0.9]] (컷이 시작되고 몇 초, 가로, 세로),
+  frame = fill(꽉 채움) · fit(전체) · fit:0.8(80%만, 세로 영상이면 위아래를 흐리게 두고 낮은 창으로), move = in·out·left·right·up·down·hold, amount = 0.08 (움직임 크기),
+  tell = 이 컷부터 읽을 내레이션 문장 (다음 tell 이나 sound 를 살린 컷 앞까지의 컷들 위에 얹힌다. length 를 안 적으면 말 길이에 맞춘다), speak = 읽는 소리가 자막과 다를 때 읽을 문장,
   speed = 0.5 (느리게)·0 (from 의 그 순간에서 멈춘 화면), transition = dissolve·dip·push_left…, sound = 1(이 컷의 웃음·말을 음악 위로 또렷하게)·0(끔: 이름이 들릴 때)·0.5(절반),
   say = 이 컷에서 들리는 말(자막으로): "까꿍!" 또는 [["하나", 0.2, 0.9], ["둘!", 1.5, 2.3]] (컷이 시작되고 몇 초부터 몇 초까지). 네컷 사진은 파일 이름으로 적으면 모든 칸을 차례로 넘긴다 (length = 전체 시간).
 """
@@ -189,8 +192,12 @@ def montage_plan(tl: Timeline, media: list[Media], style: str, *, title: str, po
             r["transition"] = s.trans
         r["why"] = s.why
         rows.append(r)
+    told = bool(tl.voice)
     for r, given in zip(rows, getattr(tl, "_rows", None) or []):
-        r.update({k: given[k] for k in ("title", "text", "big", "sound", "say", "speed", "zoom", "focus", "frame", "move", "amount") if given.get(k) not in (None, "")})
+        if told and given.get("length") in (None, ""):     # 말 길이에 맞춘 컷: 문장을 고치면 길이도 다시 맞춰지게 숫자를 적지 않는다
+            r["why"] = f"내레이션에 맞춤 ({r.pop('length'):g}초)"
+        r.update({k: given[k] for k in ("tell", "speak", "title", "text", "big", "stamp", "sound", "say", "speed", "zoom", "focus", "frame", "move", "amount")
+                  if given.get(k) not in (None, "")})
     d = {"mode": "montage", "style": style, "title": title, "post_caption": post_caption, "hashtags": list(hashtags), "shots": rows}
     left = getattr(tl, "_unused", None)
     if left:                                               # 넣고 싶으면 이 줄을 shots 로 옮기면 된다
@@ -207,7 +214,7 @@ def montage_shots(d: dict, media: list[Media], log=print) -> list[dict]:
                                                                         (m.src.stem.rsplit("-", 1)[0] + m.src.suffix).lower())]
         if parts:                                          # 네컷 사진 전체를 적었으면 칸마다 고르게 나눈다
             each = round(float(r.get("length") or 0.8 * len(parts)) / len(parts), 3)
-            out += [{**{k: v for k, v in r.items() if not n or k not in ("title", "text", "big", "say", "transition")}, "media": k, "length": each}
+            out += [{**{k: v for k, v in r.items() if not n or k not in ("tell", "speak", "title", "text", "big", "stamp", "say", "transition")}, "media": k, "length": each}
                     for n, k in enumerate(parts)]
             continue
         k = find_media(r.get("clip"), media)

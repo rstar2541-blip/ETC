@@ -24,6 +24,7 @@ from .timeline import Caption, Timeline
 
 YELLOW = "&H0000E6FF&"
 WHITE = "&H00FFFFFF&"
+SKY = "&H00FFE6B4&"             # 현장에서 들리는 말: 연한 하늘색 (내레이션과 한눈에 구분되게)
 
 _EMOJI = re.compile(
     "[\U0001F000-\U0001FAFF\U00002600-\U000027BF\U0001F900-\U0001F9FF️‍⭐⬆↔-⇿]"
@@ -204,18 +205,22 @@ def screen_text(words: list[str]) -> list[str]:
 
 
 def build_captions(tokens: list[Tok], layout: str, font_file: str, cuts: list[float] = (), total: float = 0.0,
-                   names=(), breaks: list[int] = (), own: bool = False) -> list[Caption]:
+                   names=(), breaks: list[int] = (), own=False) -> list[Caption]:
     """단어 → 화면 자막. breaks = 반드시 새 자막으로 시작할 단어 번호 (장면이 바뀌는 곳).
-    own = 컷마다 사람이 적은 말: 한 화면에 들어가면 적은 그대로 한 자막이고, 다음 컷으로 넘어가지 않는다."""
+    own = 사람이 컷에 적은 현장 말: 한 화면에 들어가면 적은 그대로 한 자막이고, 다음 컷으로 넘어가지 않는다.
+    True 면 전부, 번호들이면 그 단어에서 시작하는 말만 (나머지는 내레이션이라 컷을 넘어 이어진다)."""
     L = LAYOUTS[layout]
     width = _measure(font_file)
     limit = L.w - 2 * L.margin_lr
-    parts, at = [], 0
+    parts, mine, at = [], [], 0
+    marks = own if own not in (True, False, None) else ()
     for b in [*sorted(set(breaks) - {0}), len(tokens)]:
         if b > at:
-            line = tokens[at:b]
-            fits = own and len(line) <= L.max_words and sum(len(t.text.rstrip(".,…")) for t in line) <= L.max_chars
-            parts += [line] if fits else group(line, L.max_chars, L.max_words, names=names)
+            line, tied = tokens[at:b], own is True or at in marks
+            fits = tied and len(line) <= L.max_words and sum(len(t.text.rstrip(".,…")) for t in line) <= L.max_chars
+            new = [line] if fits else group(line, L.max_chars, L.max_words, names=names)
+            parts += new
+            mine += [tied] * len(new)
             at = b
     caps: list[Caption] = []
     for g in parts:
@@ -224,6 +229,9 @@ def build_captions(tokens: list[Tok], layout: str, font_file: str, cuts: list[fl
         ends = [*starts[1:], len(g)]
         lines = [[(words[k], g[k].start, g[k].end) for k in range(i, j)] for i, j in zip(starts, ends)]
         caps.append(Caption(g[0].start, g[-1].end, lines))
+    if not all(mine):
+        for c, tied in zip(caps, mine):
+            c.live = tied
     # 시각 다듬기: 살짝 먼저 뜨고, 짧은 틈은 이어서 깜빡이지 않게, 화면이 바뀌는 순간과 맞춘다
     for i, c in enumerate(caps):
         last_word = c.end
@@ -245,7 +253,7 @@ def build_captions(tokens: list[Tok], layout: str, font_file: str, cuts: list[fl
             c.end = min(max(c.end, c.start + 0.3), caps[i + 1].start)
         elif total:
             c.end = min(c.end, total)
-        if own:
+        if mine[i]:
             c.end = min([c.end, *(x for x in cuts if x > c.start + 0.1)])
     return caps
 
@@ -347,6 +355,40 @@ def big_size(text: str, L: Layout) -> float:
     return (0.24 if len(text) <= 5 else 0.13) * min(L.w, 0.7 * L.h)
 
 
+def stamp_size(text: str, L: Layout) -> tuple[float, float]:
+    """도장의 (폭, 높이). 두세 글자가 가장 알맞다."""
+    size = (0.155 if len(text) <= 3 else 0.115) * min(L.w, 0.7 * L.h)
+    return size * (0.92 * len(text) + 0.75), size * 1.5
+
+
+def _stamp(b, L: Layout, layout: str, width) -> list[str]:
+    """빨간 도장: 둥근 네모 테두리 안의 글자. 크게 내려와 쾅 찍힌다."""
+    text = _esc(clean_text(b.text))
+    w, h = stamp_size(text, L)
+    size = min(h / 1.5, (w - 0.5 * h) / max(0.1, width(text, 100) / 100))
+    x, y, t, r = b.x.get(layout, int(0.72 * L.w)), b.y.get(layout, int(0.34 * L.h)), 0.075 * h, 0.16 * h
+
+    def ring(d: float, back: bool) -> str:
+        """둥근 네모. 안쪽 것은 거꾸로 돌려 구멍이 된다."""
+        a, c, q = d, 0.45 * (r - d), r
+        pts = [(q, a), (w - q, a), (w - a - c, a), (w - a, a + c), (w - a, q), (w - a, h - q), (w - a, h - a - c), (w - a - c, h - a), (w - q, h - a),
+               (q, h - a), (a + c, h - a), (a, h - a - c), (a, h - q), (a, q), (a, a + c), (a + c, a), (q, a)]
+        if back:
+            pts = pts[::-1]
+            kinds = ["m", "b", "", "", "l", "b", "", "", "l", "b", "", "", "l", "b", "", "", "l"]
+        else:
+            kinds = ["m", "l", "b", "", "", "l", "b", "", "", "l", "b", "", "", "l", "b", "", ""]
+        return " ".join(f"{k} {px:.0f} {py:.0f}".strip() for k, (px, py) in zip(kinds, pts))
+
+    hit = ("\\fscx190\\fscy190\\alpha&H70&\\t(0,110,0.6,\\fscx94\\fscy94\\alpha&H00&)\\t(110,190,\\fscx100\\fscy100)")
+    look = f"\\an5\\pos({x},{y})\\frz11\\1c&H2A26CC&\\3c&HFFFFFF&\\shad0\\fad(0,140){hit}"
+    span = f"{_ts(b.start)},{_ts(b.end)},Sub,,0,0,0,,"
+    paper = look.replace("&H2A26CC&", "&HFFFFFF&", 1).replace("&H70&", "&HA0&", 1).replace("&H00&", "&H30&", 1)
+    return [f"Dialogue: 4,{span}{{{paper}\\bord0\\p1}}{ring(0, False)}{{\\p0}}",          # 바탕이 빨갛거나 어지러워도 읽히게 흰 종이를 깐다
+            f"Dialogue: 5,{span}{{{look}\\bord3\\p1}}{ring(0, False)} {ring(t, True)}{{\\p0}}",
+            f"Dialogue: 6,{span}{{{look}\\bord2\\fs{size:.0f}}}{text}"]
+
+
 NOTE_SPOTS = {"9:16": [(1530, 0.0), (1400, 0.03), (440, 0.03)], "16:9": [(960, 0.0), (870, 0.03), (230, 0.03)]}
 
 
@@ -375,10 +417,24 @@ def place_notes(tl: Timeline, regions: list[tuple[int, int, int, int]], look_at,
                 got.append(thing + 2 * face + 0.5 * near + 5.0 * bool(said and abs(y * L.h - said) < half + L.sub_size))
             return float(np.mean(got))
 
-        spot = min(((0.70, 0.0), (0.78, 0.01), (0.60, 0.03), (0.36, 0.04)), key=lambda s: bad(s[0]) + s[1])[0]
+        spot = min(((0.70, 0.0), (0.78, 0.01), (0.60, 0.03), (0.36, 0.04), (0.25, 0.05)), key=lambda s: bad(s[0]) + s[1])[0]
         for b in run:
             b.y[layout] = int(spot * L.h)
     for b in tl.badges:
+        if b.kind == "stamp":                                # 도장은 얼굴과 자막을 비켜 한쪽 구석에
+            imp, (sw, sh) = look_at((b.start + b.end) / 2), stamp_size(b.text, L)
+            cap_y = tl.caption_y.get(layout, L.sub_y)
+            spots = [(x, y, tax) for y, tax in ((0.34, 0.0), (0.46, 0.02), (0.24, 0.03), (0.83, 0.05)) for x in (0.72, 0.28)]
+
+            def covers(x: float, y: float) -> float:
+                g = len(imp)
+                box = imp[max(0, int((y - 0.6 * sh / L.h) * g)): int(np.ceil((y + 0.6 * sh / L.h) * g)),
+                          max(0, int((x - 0.55 * sw / L.w) * g)): int(np.ceil((x + 0.55 * sw / L.w) * g))]
+                clash = abs(y * L.h - cap_y) < 0.6 * sh + L.sub_size
+                return (float((np.minimum(box, 1.0) ** 1.5).mean() + 3 * (box > 1.4).mean()) if box.size else 9.0) + 5.0 * clash
+
+            x, y, _ = min(spots, key=lambda s: covers(s[0], s[1]) + s[2])
+            b.x[layout], b.y[layout] = int(x * L.w), int(y * L.h)
         if b.kind == "note":
             _, y, _, h = regions[tl.shot_at(b.start + 0.02)]
             under = (y + h) * L.h / height + 0.75 * L.note_size + 26
@@ -445,6 +501,9 @@ def write_ass(path: Path, tl: Timeline, layout: str, font_family: str, font_file
         text = _esc(clean_text(b.text))
         if b.kind == "title":
             continue
+        if b.kind == "stamp":
+            out += _stamp(b, L, layout, width)
+            continue
         if b.kind == "big":
             size = int(min(big_size(text, L), 0.86 * L.w / max(0.1, width(text, 100) / 100)))
             out.append(f"Dialogue: 4,{_ts(b.start)},{_ts(b.end)},Sub,,0,0,0,,"
@@ -471,6 +530,10 @@ def write_ass(path: Path, tl: Timeline, layout: str, font_family: str, font_file
         fresh = i == 0 or c.start - tl.captions[i - 1].end > 0.25     # 이어지는 자막은 튀지 않게
         enter = pop if fresh else spring_pop(0.95, 140, zeta=0.7, steps=3)
         words = c.words
+        if c.live:                                        # 현장 말은 낱말을 따라가지 않고 통째로 (시각을 사람이 어림으로 적었다)
+            body = "\\N".join(" ".join(_esc(w[0]) for w in ln) for ln in c.lines)
+            out.append(f"Dialogue: 0,{_ts(c.start)},{_ts(c.end)},Sub,,0,0,0,,{{{pos}{pop}\\c{SKY}}}{body}")
+            continue
         if style == "plain":
             body = "\\N".join(" ".join(_esc(w[0]) for w in ln) for ln in c.lines)
             out.append(f"Dialogue: 0,{_ts(c.start)},{_ts(c.end)},Sub,,0,0,0,,{{{pos}{enter}}}{body}")

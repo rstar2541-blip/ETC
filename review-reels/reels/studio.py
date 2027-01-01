@@ -17,7 +17,7 @@ import re
 from dataclasses import replace
 from pathlib import Path
 
-from . import edit, ff, plan_montage, plan_talk, qc, shorts, speech, story
+from . import edit, ff, narration, plan_montage, plan_talk, qc, shorts, speech, story
 from .audio import encode
 from .config import MODES, Options, ReviewInfo, ensure_dir
 from .finish import finish
@@ -25,6 +25,7 @@ from .media import Media, prepare_media
 from .motion import OutroInfo
 from .pipeline import Project, deliver
 from .script import Script
+from .subtitles import clean_text
 from .timeline import Clip, Timeline
 
 LONG_TALK = 180.0                  # 이보다 긴 말 영상 하나는 쇼츠 여러 개로
@@ -59,6 +60,7 @@ class Studio:
         self.timeline: Timeline | None = None
         self.plan_file = self.work / "edit.json"
         self.draft: dict = {}                              # 지금 편집 계획 (edit.json 에 적히는 내용)
+        self.engines: list[str] = []                       # 내레이션을 만든 음성 엔진 (올릴 때 AI 표시)
         self._project: Project | None = None
         self._script: Script | None = None
         self._analyses: dict[int, shorts.Analysis] | None = None
@@ -180,15 +182,34 @@ class Studio:
                 s.keep, s.why = False, "길이를 맞추려고 뺌"
         self.log(f"{goal:g}초에 맞춤: 문장 {len(order)}개 가운데 {len(keep)}개를 남겼습니다 (말 {sum(size):.0f}초 → {sum(size[i] for i in keep):.0f}초)")
 
+    def _narrate(self, rows: list[dict]):
+        """계획표의 컷에 적은 문장(tell)들을 한 호흡으로 읽는다. (내레이션, 음성 파일)"""
+        opt, at = self.opt, plan_montage.telling(rows)
+        if not at:
+            return None, ""
+        shown = [clean_text(str(rows[i]["tell"])) for i in at]
+        read = [clean_text(str(rows[i].get("speak") or "")) or t for i, t in zip(at, shown)]
+        self.progress(0.30, f"내레이션 만드는 중… ({len(at)}개 문장)")
+        nar = narration.record(read, shown, self.work / "voice", opt.voice, opt.rate, opt.tts, opt.voice_dir, opt.voice_clean, opt.align, self.log)
+        take = nar.build()
+        self.engines = nar.engines
+        if nar.silent:
+            return take, ""
+        wav = self.work / "voice" / "narration.wav"
+        encode(take.audio, wav)
+        return take, str(wav)
+
     def _plan_montage(self) -> Timeline:
         opt, given = self.opt, self.edits or {}
         title = str(given["title"]) if given.get("title") is not None else ("" if not opt.show_title or opt.title.strip() == "-"
                                                                            else opt.title or title_from(self.name))
         style = str(given.get("style") or opt.style)
         rows = edit.montage_shots(given, self.media, self.log) if given.get("shots") else None
+        fixed = float(given["music_from"]) if rows and given.get("music_from") not in (None, "") else None
+        take, voice = self._narrate(rows) if rows else (None, "")
         tl = plan_montage.build(self.media, music=opt.bgm if opt.bgm and Path(opt.bgm).exists() else "", length=opt.fit_seconds or None,
                                 cv=opt.canvases()[0], title=title, style=style, sound=opt.sound != "off", match=opt.match, chosen=rows,
-                                log=self.log)
+                                take=take, voice=voice, music_from=fixed, log=self.log)
         if opt.frame_mode != "auto":
             for s in tl.shots:
                 s.frame = opt.frame_mode
@@ -199,6 +220,8 @@ class Studio:
         tags = given.get("hashtags") or [*(f"#{w}" for w in story.nouns_of([title])[0]), "#일상", "#릴스"]
         self.draft = edit.montage_plan(tl, self.media, getattr(tl, "_style", style), title=title,
                                         post_caption=given.get("post_caption") or title, hashtags=tags)
+        if fixed is not None:
+            self.draft = {**{k: v for k, v in self.draft.items() if k != "shots"}, "music_from": fixed, "shots": self.draft["shots"]}
         return tl
 
     def plan(self) -> Timeline | None:
@@ -269,7 +292,7 @@ class Studio:
         self.progress(0.94, "완성본 검수 중… (끊김·멈춤·음량·자막)")
         report = qc.inspect(res, self.media, self.work, script_title=d["title"], log=self.log)
         out = deliver(self.work, opt, tl, res, report, title=d["title"], post_caption=d["post_caption"], hashtags=d["hashtags"],
-                      info=self.info, engines=[], source="edit.json", mode=mode, log=self.log)
+                      info=self.info, engines=self.engines, source="edit.json", mode=mode, log=self.log)
         self.progress(1.0, out["message"])
         return {**out, "edit": self.plan_file, "files": [*out["files"], (self.plan_file, "편집 계획표 (고쳐서 다시 만들 때)")]}
 

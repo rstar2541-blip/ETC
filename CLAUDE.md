@@ -39,6 +39,9 @@
 - 2027-01: 일상 영상 모음 보완 — 음악 위에 고른 컷의 말·웃음만 살리고(`sound`) 그동안 음악이 물러난다. 들리는 말 자막(`say`), 가운데 큰 글(`big`),
   멈춘 화면(`speed: 0`)을 `edit.json` 에 적을 수 있다. 폰 HDR 영상의 살색이 주황으로 쏠리던 것을 고쳤다. 아이가 벗고 있는 장면은 쓰지 않는다.
 
+- 2027-01: 이야기 얹기 — `edit.json` 의 컷에 `tell` 로 문장을 적으면 내레이션을 한 호흡으로 읽어 얹고 컷 길이를 말에 맞춘다. 도장(`stamp`), 움직이는 것 따라가기(`focus` 길),
+  낮은 창(`fit:0.6`), 영상에 맞춰 쓴 음악(`music_from`)도 적을 수 있다. 남이 함께 나오는 영상은 우리 아이만 남기고 얼굴을 가린다(`reels.privacy --keep`).
+
 ## 개발 메모
 - 엔진: `review-reels/` (Python + ffmpeg). 클라우드 세션 Python 은 `/opt/reels-venv/bin/python`. 구조는 `review-reels/README.md` 8절.
 - 엔진을 고친 뒤에는 `cd review-reels && /opt/reels-venv/bin/python -m unittest discover -s tests` 를 돌린다 (약 4분, 파일별로 나눠 동시에 돌리면 1분 반).

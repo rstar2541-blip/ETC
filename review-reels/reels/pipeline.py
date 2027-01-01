@@ -207,7 +207,7 @@ def deliver(work: Path, opt: Options, tl: Timeline, res: Result, report: dict, *
     files += [(res.srt, "자막 (SRT)"), (caption, "게시글 문구")] + ([(yt_caption, "유튜브 설명")] if yt_caption else [])
     files = [(p, label) for p, label in files if Path(p).stat().st_size]   # 자막이 없는 영상의 빈 자막 파일은 뺀다
     names = ", ".join(v["video"].name for v in res.outputs.values())
-    voice = f", 음성: {', '.join(engines) or '없음'}" if mode == "review" else ""
+    voice = f", 음성: {', '.join(engines) or '없음'}" if mode == "review" or engines else ""
     return {
         "video": primary["video"], "srt": res.srt, "vtt": res.vtt, "cover": primary["cover"], "caption": caption,
         "caption_youtube": yt_caption, "outputs": res.outputs, "publish": work / "publish.json",

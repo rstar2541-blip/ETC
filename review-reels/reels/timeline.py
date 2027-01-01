@@ -26,7 +26,7 @@ class Shot:
     move: str = "hold"              # hold | in | out | left | right | up | down
     amount: float = 0.0             # 움직임 크기 (0.06 = 6%)
     zoom: float = 1.0               # 기본 확대 (점프컷 가리기 등)
-    focus: tuple[float, float] | None = None   # 보여 줄 점을 직접 지정 (0~1)
+    focus: tuple | None = None      # 보여 줄 점을 직접 지정: (가로, 세로) 0~1, 움직이면 ((컷이 시작되고 몇 초, 가로, 세로), …)
     frame: str = "auto"             # auto | fill | fit(전체) | fit:0.72(가로 또는 세로의 72%만 보이게)
     link: bool = False              # 앞 컷과 같은 촬영이 이어짐 → 기준 크기를 똑같이 맞춘다
     stabilize: bool = True
@@ -61,6 +61,7 @@ class Caption:
     start: float
     end: float
     lines: list[list[tuple[str, float, float]]]   # 줄 → (단어, 시작, 끝)
+    live: bool = False                            # 내레이션이 있는 영상에서, 내레이션이 아니라 현장에서 들리는 말
 
     @property
     def words(self) -> list[tuple[str, float, float]]:
@@ -78,8 +79,9 @@ class Badge:
     end: float
     text: str
     y: dict[str, int] = field(default_factory=dict)   # 화면별 세로 위치
-    kind: str = "box"                                 # box = 노란 강조 박스 · note = 사진 아래의 작은 글 (날짜·장소) · title = 위쪽 제목 자리의 장 제목 · big = 화면 가운데 큰 글 (3·2·1, D-3)
+    kind: str = "box"                                 # box = 노란 강조 박스 · note = 사진 아래의 작은 글 (날짜·장소) · title = 위쪽 제목 자리의 장 제목 · big = 화면 가운데 큰 글 (3·2·1, D-3) · stamp = 쾅 찍히는 빨간 도장 (완료)
     plate: bool = False                               # note 가 사진 위에 겹쳐 어두운 바탕이 필요함
+    x: dict[str, int] = field(default_factory=dict)   # 화면별 가로 위치 (stamp)
 
 
 @dataclass
@@ -107,8 +109,10 @@ class Timeline:
     voice: list[Clip] = field(default_factory=list)
     sound: list[Clip] = field(default_factory=list)      # 원본 소리
     music: Clip | None = None
+    scored: bool = False                    # 이 영상에 맞춰 쓴 음악이라 박자를 재거나 밀지 않고 적은 자리부터 그대로 쓴다
     words: list[tuple[str, float, float]] = field(default_factory=list)  # 말한 단어 전부 (자막 재료)
     breaks: list[int] = field(default_factory=list)      # 새 자막으로 시작할 단어 번호 (장면·문장이 바뀌는 곳)
+    said: list[int] = field(default_factory=list)        # 그 가운데 사람이 컷에 적은 현장 말(say)이 시작되는 곳 (그 컷 안에서만 보인다)
     names: list[str] = field(default_factory=list)       # 자막에서 갈라지면 안 되는 말 (상품명)
     show_captions: bool = True              # False 면 화면에는 안 넣고 자막 파일만 만든다
     caption_y: dict[str, int] = field(default_factory=dict)
@@ -180,10 +184,10 @@ class Timeline:
         shots = []
         for s in d.pop("shots", []):
             s = dict(s)
-            s["focus"] = tuple(s["focus"]) if s.get("focus") else None
+            s["focus"] = tuple(tuple(p) if isinstance(p, list) else p for p in s["focus"]) if s.get("focus") else None
             s["gain"] = tuple(s.get("gain") or (1.0, 1.0, 1.0))
             shots.append(Shot(**s))
-        caps = [Caption(c["start"], c["end"], [[tuple(w) for w in ln] for ln in c["lines"]]) for c in d.pop("captions", [])]
+        caps = [Caption(c["start"], c["end"], [[tuple(w) for w in ln] for ln in c["lines"]], bool(c.get("live"))) for c in d.pop("captions", [])]
         badges = [Badge(**b) for b in d.pop("badges", [])]
         voice = [Clip(**c) for c in d.pop("voice", [])]
         sound = [Clip(**c) for c in d.pop("sound", [])]

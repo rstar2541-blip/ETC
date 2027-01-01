@@ -40,7 +40,8 @@ def show_plan(st: Studio, log) -> None:
     for b in d.get("broll", []):
         log(f"  설명 화면: {b['clip']} {b['from']}초부터 {b['length']}초 → {b['over']}번 문장 위")
     for i, r in enumerate(d.get("shots", []), 1):
-        log(f"  {i:3d}. {r['clip']}" + (f" {r['from']}초부터" if "from" in r else "") + f" {r['length']}초  ({r['why']})")
+        log(f"  {i:3d}. {r['clip']}" + (f" {r['from']}초부터" if "from" in r else "") + (f" {r['length']}초" if "length" in r else "")
+            + f"  ({r['why']})" + (f"  “{r['tell']}”" if r.get("tell") else ""))
     for i, r in enumerate(d.get("picks", []), 1):
         log(f"  {'○' if r['use'] else '·'} {i:2d}. {r['start']}~{r['end']}초 → {r['seconds']:.0f}초  {r['title'] or r['text'][:30]}")
 
@@ -58,6 +59,9 @@ def main() -> int:
     ap.add_argument("--bgm-volume", type=float)
     ap.add_argument("--style", choices=["auto", "beat", "live", "natural"], help="몽타주: 박자 · 노래/공연 소리 · 현장음")
     ap.add_argument("--mute", action="store_true", help="몽타주에서 현장 소리를 쓰지 않기")
+    ap.add_argument("--voice", help="내레이션(edit.json 의 tell) 목소리: female(기본) · male · male2 또는 ko-KR-… 이름")
+    ap.add_argument("--rate", type=int, metavar="%%", help="내레이션 빠르기 (기본 10, 차분하게 0)")
+    ap.add_argument("--voice-dir", help="내레이션을 직접 녹음했을 때: 문장마다 01.mp3, 02.mp3 … 이 든 폴더")
     ap.add_argument("--wan", choices=["auto", "off"], help="사진 컷을 Wan 2.2 로 입체로 움직이기 (설치돼 있을 때. 기본 auto)")
     ap.add_argument("--prints", choices=["auto", "off"], help="앨범을 찍은 사진은 반듯하게 펴고 네컷 사진은 칸마다 나누기 (기본 auto, 리뷰 제외)")
     ap.add_argument("--turn", metavar="각도", help="옆으로 누운 영상·사진 세우기: 90 (전부) 또는 1:90,3:270 (준 파일 번호:시계 방향 각도)")
@@ -103,7 +107,8 @@ def main() -> int:
         extra.update(info=ReviewInfo.from_dict({**base, **({"name": a.name} if a.name else {})}), reviewed=True)
     given = {"mode": a.mode, "title": a.title, "fit_seconds": a.length, "pace": a.pace, "bgm": a.bgm, "bgm_volume": a.bgm_volume, "style": a.style,
              "turn": a.turn, "count": a.count, "aspect": a.aspect, "frame_mode": a.frame, "subtitle_style": a.subs, "look": a.look, "lut": a.lut,
-             "watermark": a.watermark, "outro": a.outro, "script_mode": a.script_mode, "words": a.words, "wan": a.wan, "prints": a.prints}
+             "watermark": a.watermark, "outro": a.outro, "script_mode": a.script_mode, "words": a.words, "wan": a.wan, "prints": a.prints,
+             "voice": a.voice, "rate": a.rate, "voice_dir": a.voice_dir}
     opts.update({k: v for k, v in given.items() if v is not None})
     if a.keep_fillers:
         opts["fillers"] = False
