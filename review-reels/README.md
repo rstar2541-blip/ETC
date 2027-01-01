@@ -112,10 +112,16 @@ python auto_edit.py 브이로그.mp4 --edit 결과/edit.json -o 결과  # 고친
 ```json
 {"clip": "03.jpg", "length": 2.4, "text": "1988. 5. 5", "zoom": 1.2, "focus": [0.5, 0.4], "move": "in", "transition": "dissolve"}
 {"clip": "05.jpg", "length": 2.4, "title": "그리고, 지금", "frame": "fit:0.8"}
+{"clip": "07.mp4", "from": 11.0, "length": 2.4, "sound": 1, "say": [["하나", 0.1, 0.9], ["둘!", 1.5, 2.3]]}
+{"clip": "09.mp4", "from": 12.5, "length": 2.4, "speed": 0, "big": "이 정도면 성공!"}
 ```
 
 `text` 사진 아래 작은 글(날짜·장소) · `title` 이 컷부터 위쪽에 뜨는 장 제목 · `zoom` 배율 · `focus` 가운데로 볼 점(가로, 세로 0~1) ·
 `frame` `fill`(꽉 채움)/`fit`(전체)/`fit:0.8`(80%만) · `move` in·out·left·right·up·down·hold 와 `amount`(움직임 크기)
+
+`sound` `1` 이 컷의 웃음·말을 음악 위로 또렷하게(그동안 음악이 물러나요)/`0` 끔(이름이 들릴 때)/`0.5` 절반 ·
+`say` 이 컷에서 들리는 말을 자막으로(말, 컷이 시작되고 몇 초부터, 몇 초까지) · `big` 가운데에 크게 튀어나오는 글(3·2·1) ·
+`speed` `0.5` 느리게/`0` 그 순간에서 멈춘 화면
 
 **옛날 앨범·네컷 사진** — 앨범을 폰으로 찍은 사진은 여백을 잘라 반듯하게 펴고, 누워 있으면 세워서 맨 앞에 놓아요.
 네컷 사진은 칸마다 나눠서 같은 자리에서 표정만 바뀌게 빠르게 넘겨요 (`05.jpg` → `05-1.jpg`, `05-2.jpg` …). 색은 바꾸지 않아요.
@@ -187,7 +193,7 @@ python make_shorts.py 라이브.mp4 -o 쇼츠 --pick picks.json --aspect both  #
 
 ### 결과물
 
-`reel.mp4`(H.264 crf 18 · slow) · `cover.jpg` · `reel.srt` / `.vtt` · `caption.txt` · `publish.json`(업로드 정보) ·
+`reel.mp4`(H.264 crf 18 · slow, 초당 10Mb 까지) · `cover.jpg` · `reel.srt` / `.vtt` · `caption.txt` · `publish.json`(업로드 정보) ·
 `contact.jpg`(한눈에 보기) · `report.md`(편집 리포트와 검수) · `edit.json` 또는 `script.json`(고쳐서 다시 만들기)
 
 ### 받아쓰기 모델 · Remotion
@@ -198,7 +204,7 @@ python make_shorts.py 라이브.mp4 -o 쇼츠 --pick picks.json --aspect both  #
 ## 5. 팁 · 주의
 
 - **배경음악은 저작권 문제 없는 음원만** 쓰세요. 인스타 앱에서 음악을 따로 얹으려면 배경음악 없이 만드는 게 좋습니다.
-- 몽타주는 **현장 소리를 살립니다.** 이름이나 아이 목소리가 들려 곤란하면 끄고 만드세요 (`--mute`, 웹은 "현장 소리 살리기" 해제). 리뷰는 원본 소리를 기본으로 끕니다.
+- 몽타주는 **현장 소리를 살립니다.** 이름이나 아이 목소리가 들려 곤란하면 끄고 만드세요 (`--mute`, 웹은 "현장 소리 살리기" 해제). 음악 박자에 맞춘 몽타주는 음악만 들리고, `edit.json` 에서 `sound` 를 켠 컷만 살아나요. 리뷰는 원본 소리를 기본으로 끕니다.
 - 협찬·광고를 받은 리뷰는 표시광고법에 따라 **#광고 / #협찬** 을 꼭 표기하세요 (`협찬·광고 리뷰예요` 체크).
 - AI 음성은 인터넷이 필요합니다. 연결이 안 되면 gTTS(`pip install gTTS`) → 무음(자막만) 순서로 자동 대체되고 화면에 경고가 뜹니다.
 - 자막 폰트를 바꾸려면 `fonts/Pretendard-ExtraBold.otf` 를 다른 폰트로 바꾸고 `reels/fonts.py` 의 이름을 수정하세요.

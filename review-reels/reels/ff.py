@@ -11,6 +11,7 @@ import json
 import os
 import shutil
 import subprocess
+import tempfile
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from fractions import Fraction
@@ -186,14 +187,57 @@ def video_info(path: Path) -> VideoInfo:
 
 # ---------------------------------------------------------------- 프레임 읽기
 
+LUTS = Path(tempfile.gettempdir()) / "reels_luts"
+
+
+def hdr_to_sdr(rgb: np.ndarray, kind: str = "hlg") -> np.ndarray:
+    """HDR 신호(BT.2020, 0~1) → SDR BT.709 신호(0~1). ITU-R BT.2100 공식대로 펼친 뒤 '밝기'만 눌러 담는다.
+
+    색마다 따로 누르면 살색이 주황으로 쏠린다. 밝기 하나로 세 색을 같은 비율로 줄이면 색조가 그대로다."""
+    x = np.clip(np.asarray(rgb, np.float64), 0, 1)
+    luma = np.array([0.2627, 0.6780, 0.0593])
+    if kind == "pq":
+        v = x ** (1 / 78.84375)
+        light = 10000 * (np.maximum(v - 0.8359375, 0) / (18.8515625 - 18.6875 * v)) ** (1 / 0.1593017578125)
+    else:
+        a, b, c = 0.17883277, 0.28466892, 0.55991073
+        scene = np.where(x <= 0.5, x * x / 3, (np.exp((x - c) / a) + b) / 12)
+        light = 1000 * scene * np.maximum(scene @ luma, 1e-9)[..., None] ** 0.2
+    light = light / (203 * 1.3)                            # 흰 종이(203nit)가 약 78% 밝기로 온다. HLG 신호를 그대로 본 밝기와 거의 같다
+    y = np.maximum(light @ luma, 1e-9)
+    knee, peak = 0.15, 1000 / (203 * 1.3)                  # 그 위의 밝은 빛은 부드럽게 눌러 담는다 (얼굴이 하얗게 날아가지 않게)
+    a = -knee ** 2 * (peak - 1) / (knee ** 2 - 2 * knee + peak)
+    b = (knee ** 2 - 2 * knee * peak + peak) / (peak - 1)
+    top = np.minimum(y, peak)
+    want = np.where(top <= knee, top, (b * b + 2 * b * knee + knee ** 2) / (b - a) * (top + a) / (top + b))
+    out = (light * (want / y)[..., None]) @ np.array([[1.6605, -0.1246, -0.0182], [-0.5876, 1.1329, -0.1006], [-0.0728, -0.0083, 1.1187]])
+    gray = want[..., None]                                 # 담을 수 없는 진한 색은 같은 밝기의 회색 쪽으로 조금만
+    high, low = out.max(axis=-1, keepdims=True), out.min(axis=-1, keepdims=True)
+    k = np.minimum(np.where(high > 1, (1 - gray) / np.maximum(high - gray, 1e-9), 1), np.where(low < 0, gray / np.maximum(gray - low, 1e-9), 1))
+    return np.clip(gray + (out - gray) * np.clip(k, 0, 1), 0, 1) ** (1 / 2.4)
+
+
+@functools.lru_cache(maxsize=None)
+def hdr_table(kind: str, n: int = 33) -> str:
+    """위 계산을 표(.cube)로 만들어 두고 파일 이름을 돌려준다 (ffmpeg 가 화소마다 빠르게 찾아 쓴다)."""
+    name = f"{kind}_{n}_v1.cube"
+    if not (LUTS / name).exists():
+        LUTS.mkdir(parents=True, exist_ok=True)
+        g = np.linspace(0, 1, n)
+        b, gr, r = np.meshgrid(g, g, g, indexing="ij")       # 빨강이 가장 빨리 바뀌는 차례
+        t = hdr_to_sdr(np.stack([r, gr, b], axis=-1).reshape(-1, 3), kind)
+        tmp = LUTS / f"{name}.{os.getpid()}"
+        tmp.write_text(f"LUT_3D_SIZE {n}\n" + "\n".join("%.6f %.6f %.6f" % tuple(v) for v in t) + "\n", encoding="ascii")
+        tmp.replace(LUTS / name)
+    return name
+
+
 def to_sdr_bgr(info: VideoInfo, w: int, h: int, pix: str = "bgr24", flags: str = "lanczos+accurate_rnd+full_chroma_int",
                sharpen: float = 0.0) -> str:
-    """원본 색공간 → SDR BT.709 RGB 로 바꾸면서 w×h 로 맞추는 필터 문자열."""
-    if info.hdr and has_filter("zscale") and has_filter("tonemap"):
-        t = "smpte2084" if info.hdr == "pq" else "arib-std-b67"
-        # 폰 HDR 은 흰색 기준이 203nit. 하이라이트만 부드럽게 눌러 SDR 로 옮긴다.
-        f = (f"zscale=w={w}:h={h}:f=lanczos:tin={t}:min=2020_ncl:pin=2020:t=linear:npl=203,format=gbrpf32le,"
-             f"zscale=p=709,tonemap=tonemap=mobius:param=0.4:desat=0,zscale=t=709:m=709:r=full,format=gbrp,format={pix}")
+    """원본 색공간 → SDR BT.709 RGB 로 바꾸면서 w×h 로 맞추는 필터 문자열. HDR 이면 LUTS 폴더에서 실행해야 한다."""
+    if info.hdr:
+        f = (f"scale={w}:{h}:flags={flags}:in_color_matrix=bt2020:in_range={'pc' if info.full_range else 'tv'}:out_range=pc,format=gbrp10le,"
+             f"lut3d=file={hdr_table(info.hdr)}:interp=tetrahedral,format={pix}")
     else:
         rng = "pc" if info.full_range else "tv"
         m = {"bt601": "bt601", "bt2020": "bt2020"}.get(info.matrix, "bt709")
@@ -221,9 +265,10 @@ class FrameReader:
             cmd += ["-ss", f"{start:.5f}"]
         if length is not None:
             cmd += ["-t", f"{length:.5f}"]
-        cmd += ["-i", str(path), "-map", "0:v:0", "-an", "-sn", "-vf", vf, "-f", "rawvideo", "-pix_fmt", pix, "pipe:1"]
+        cmd += ["-i", str(Path(path).resolve()), "-map", "0:v:0", "-an", "-sn", "-vf", vf, "-f", "rawvideo", "-pix_fmt", pix, "pipe:1"]
         self.size = w * h * self.ch
-        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=self.size * 2)
+        self.proc = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, bufsize=self.size * 2,
+                                     cwd=LUTS if info.hdr else None)           # 변환표는 짧은 이름으로 부른다 (윈도우 경로의 ':' 때문)
 
     def read(self) -> np.ndarray | None:
         buf = self.proc.stdout.read(self.size)

@@ -18,7 +18,7 @@
 | 워터마크 | 없음 | `--watermark` |
 | 엔딩 카드 | 없음 (원하면 `--outro`) | `--outro` |
 | 사진 움직임 | Wan 2.2 (설치된 PC 에서 알아서, 원본 화소 그대로) | `--wan auto` |
-| 품질 | 본편 crf 18 slow, 확인용은 `--draft` | `--draft` |
+| 품질 | 본편 crf 18 slow (초당 10Mb 까지), 확인용은 `--draft` | `--draft` |
 
 ## 기록 (결정·변경)
 - 2026-12: 「클로드 영상 편집 맵」 항목 반영 — 0초 표지, crf 18 slow, VTT, 9:16+16:9 동시 출력, 초안(540p) 렌더,
@@ -35,6 +35,9 @@
 
 - 2026-12: 사진 모음 보완 — 앨범을 폰으로 찍은 사진은 여백을 잘라 펴고 세워서 맨 앞에, 네컷 사진은 칸마다 나눠 빠르게 넘긴다(`prints.py`, 끄기 `--prints off`).
   `edit.json` 의 컷마다 작은 글(`text`)·장 제목(`title`)·구도(`zoom`·`focus`·`frame`·`move`)를 적을 수 있다. 색은 원본 그대로 둔다.
+
+- 2027-01: 일상 영상 모음 보완 — 음악 위에 고른 컷의 말·웃음만 살리고(`sound`) 그동안 음악이 물러난다. 들리는 말 자막(`say`), 가운데 큰 글(`big`),
+  멈춘 화면(`speed: 0`)을 `edit.json` 에 적을 수 있다. 폰 HDR 영상의 살색이 주황으로 쏠리던 것을 고쳤다. 아이가 벗고 있는 장면은 쓰지 않는다.
 
 ## 개발 메모
 - 엔진: `review-reels/` (Python + ffmpeg). 클라우드 세션 Python 은 `/opt/reels-venv/bin/python`. 구조는 `review-reels/README.md` 8절.

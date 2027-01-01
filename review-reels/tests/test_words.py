@@ -10,7 +10,7 @@ from . import material  # noqa: F401  (reels 를 찾을 수 있게)
 from reels.config import DEFAULT_MODEL, Options, ReviewInfo
 from reels.folder import parse_info_text
 from reels.phrase import Tok, group
-from reels.script import Script, parse_manual, template_script
+from reels.script import Script, parse_manual, template_script, tidy_tags
 from reels.speech import Word, respell
 from reels.story import headline, topic
 from reels.studio import title_from
@@ -121,6 +121,10 @@ class Scripts(unittest.TestCase):
         sc = Script.from_dict(d, 2)
         self.assertTrue(all(0 <= k < 2 for s in sc.scenes for k in s.media))
         self.assertEqual(Script.from_dict(sc.to_dict(), 2).to_dict(), sc.to_dict())
+
+    def test_hashtags_are_tidied(self):
+        self.assertEqual(tidy_tags(["육아", "#일상", "# 새해 인사", "육아", " ", "#"]), ["#육아", "#일상", "#새해인사"])
+        self.assertEqual(tidy_tags(None), [])
 
     def test_sponsored_review_is_marked(self):
         sc = template_script(ReviewInfo(name="버터", pros=["부드러워요"], sponsored=True), 2)

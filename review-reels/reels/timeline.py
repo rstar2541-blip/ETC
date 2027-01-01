@@ -78,7 +78,7 @@ class Badge:
     end: float
     text: str
     y: dict[str, int] = field(default_factory=dict)   # 화면별 세로 위치
-    kind: str = "box"                                 # box = 노란 강조 박스 · note = 사진 아래의 작은 글 (날짜·장소) · title = 위쪽 제목 자리의 장 제목
+    kind: str = "box"                                 # box = 노란 강조 박스 · note = 사진 아래의 작은 글 (날짜·장소) · title = 위쪽 제목 자리의 장 제목 · big = 화면 가운데 큰 글 (3·2·1, D-3)
     plate: bool = False                               # note 가 사진 위에 겹쳐 어두운 바탕이 필요함
 
 

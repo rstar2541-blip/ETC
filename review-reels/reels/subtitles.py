@@ -204,15 +204,18 @@ def screen_text(words: list[str]) -> list[str]:
 
 
 def build_captions(tokens: list[Tok], layout: str, font_file: str, cuts: list[float] = (), total: float = 0.0,
-                   names=(), breaks: list[int] = ()) -> list[Caption]:
-    """단어 → 화면 자막. breaks = 반드시 새 자막으로 시작할 단어 번호 (장면이 바뀌는 곳)."""
+                   names=(), breaks: list[int] = (), own: bool = False) -> list[Caption]:
+    """단어 → 화면 자막. breaks = 반드시 새 자막으로 시작할 단어 번호 (장면이 바뀌는 곳).
+    own = 컷마다 사람이 적은 말: 한 화면에 들어가면 적은 그대로 한 자막이고, 다음 컷으로 넘어가지 않는다."""
     L = LAYOUTS[layout]
     width = _measure(font_file)
     limit = L.w - 2 * L.margin_lr
     parts, at = [], 0
     for b in [*sorted(set(breaks) - {0}), len(tokens)]:
         if b > at:
-            parts += group(tokens[at:b], L.max_chars, L.max_words, names=names)
+            line = tokens[at:b]
+            fits = own and len(line) <= L.max_words and sum(len(t.text.rstrip(".,…")) for t in line) <= L.max_chars
+            parts += [line] if fits else group(line, L.max_chars, L.max_words, names=names)
             at = b
     caps: list[Caption] = []
     for g in parts:
@@ -242,6 +245,8 @@ def build_captions(tokens: list[Tok], layout: str, font_file: str, cuts: list[fl
             c.end = min(max(c.end, c.start + 0.3), caps[i + 1].start)
         elif total:
             c.end = min(c.end, total)
+        if own:
+            c.end = min([c.end, *(x for x in cuts if x > c.start + 0.1)])
     return caps
 
 
@@ -337,6 +342,11 @@ def place(tl: Timeline, look_at, layout: str, lines_in_title: int = 1) -> None:
         b.y[layout] = int(y)
 
 
+def big_size(text: str, L: Layout) -> float:
+    """가운데 큰 글의 글자 크기. 짧으면(3·2·1, 2027!) 더 크게."""
+    return (0.24 if len(text) <= 5 else 0.13) * min(L.w, 0.7 * L.h)
+
+
 NOTE_SPOTS = {"9:16": [(1530, 0.0), (1400, 0.03), (440, 0.03)], "16:9": [(960, 0.0), (870, 0.03), (230, 0.03)]}
 
 
@@ -344,6 +354,30 @@ def place_notes(tl: Timeline, regions: list[tuple[int, int, int, int]], look_at,
     """작은 글의 자리. 사진 아래 여백이 있으면 그곳, 없으면 사진 위에서 얼굴·손을 덜 가리는 자리.
     regions = 컷마다 그림이 놓인 자리 (x, y, 폭, 높이), height = 그 화면의 높이."""
     L = LAYOUTS[layout]
+    runs: list[list] = []                                    # 가운데 큰 글은 얼굴을 피해서. 3·2·1 처럼 이어지면 모두 같은 자리
+    for b in sorted((b for b in tl.badges if b.kind == "big"), key=lambda b: b.start):
+        if runs and b.start - runs[-1][-1].end < 0.3:
+            runs[-1].append(b)
+        else:
+            runs.append([b])
+    for run in runs:
+        maps = [look_at((b.start + b.end) / 2) for b in run]
+        said = any(c.start < run[-1].end and c.end > run[0].start for c in tl.captions) * tl.caption_y.get(layout, L.sub_y)
+
+        def bad(y: float) -> float:
+            """그 자리가 얼굴을 가리는 정도. 어디에 놓아도 얼굴에 걸리면 눈·코(얼굴 한가운데)에서 먼 쪽이 낫다."""
+            got = []
+            for b, m in zip(run, maps):
+                half, wide = 0.55 * big_size(b.text, L), min(0.9, 0.8 * len(b.text) * big_size(b.text, L) / L.w)
+                thing, face = _box(m, L, y * L.h - half, y * L.h + half, wide)
+                rows = np.flatnonzero((m > 1.4).any(axis=1))
+                near = max(0.0, 1 - abs(y - (float(rows.mean()) + 0.5) / len(m)) / 0.45) if face > 0.05 else 0.0
+                got.append(thing + 2 * face + 0.5 * near + 5.0 * bool(said and abs(y * L.h - said) < half + L.sub_size))
+            return float(np.mean(got))
+
+        spot = min(((0.70, 0.0), (0.78, 0.01), (0.60, 0.03), (0.36, 0.04)), key=lambda s: bad(s[0]) + s[1])[0]
+        for b in run:
+            b.y[layout] = int(spot * L.h)
     for b in tl.badges:
         if b.kind == "note":
             _, y, _, h = regions[tl.shot_at(b.start + 0.02)]
@@ -410,6 +444,11 @@ def write_ass(path: Path, tl: Timeline, layout: str, font_family: str, font_file
     for b in tl.badges:
         text = _esc(clean_text(b.text))
         if b.kind == "title":
+            continue
+        if b.kind == "big":
+            size = int(min(big_size(text, L), 0.86 * L.w / max(0.1, width(text, 100) / 100)))
+            out.append(f"Dialogue: 4,{_ts(b.start)},{_ts(b.end)},Sub,,0,0,0,,"
+                       f"{{\\an5\\pos({L.w // 2},{b.y.get(layout, int(0.70 * L.h))})\\fs{size}\\bord12\\fad(0,120){spring_pop(0.55, 300)}}}{text}")
             continue
         if b.kind == "note":
             w, x, y = width(text, L.note_size) + 2 * len(text), L.w // 2, b.y.get(layout, L.note_y)

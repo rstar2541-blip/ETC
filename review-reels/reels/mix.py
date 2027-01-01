@@ -2,6 +2,7 @@
 
 - 배경음악은 말이 시작되기 '전에' 미리 작아지고, 말 사이 짧은 쉼에서는 그대로 있다가,
   말이 끝난 뒤 천천히 돌아온다 (펌프질하듯 출렁이지 않게).
+- 음악에 맞춘 몽타주에 몇 컷만 현장 소리(웃음·말)를 얹으면, 그동안만 음악이 물러난다.
 - 전체 음량은 재서 한 번에 올리거나 내린다. 튀는 순간만 리미터가 잡는다.
 """
 
@@ -126,6 +127,19 @@ def master(x: np.ndarray, target: float = TARGET, peak: float = PEAK) -> tuple[n
     return y, {"lufs": round(res[0], 2), "peak": round(res[1], 2), "gain": round(float(gain), 2)}
 
 
+def spotlight(clips: list[Clip], n: int, depth: float = -9.0) -> np.ndarray | None:
+    """음악 위에 몇 컷만 현장 소리를 얹었을 때, 그동안만 음악을 줄이는 곡선 (샘플마다). 소리가 거의 계속 나오면 None."""
+    from .vision import gaussian_smooth
+
+    on = np.zeros(int(np.ceil(n / SR * 100)) + 1)
+    for c in clips:
+        on[max(0, int((c.at + c.fade_in / 2) * 100)): max(0, int((c.at + c.length - c.fade_out / 2) * 100))] = 1
+    if not on.any() or on.mean() > 0.7:
+        return None
+    g = 10 ** (depth * gaussian_smooth(on, 10) / 20)
+    return np.interp(np.arange(n) / SR * 100, np.arange(len(g)), g).astype(np.float32)
+
+
 def mix(tl: Timeline, out: Path, music_volume: float = 0.18, beats: Beats | None = None, log=print) -> dict:
     """타임라인의 소리를 섞어 wav 로. 돌려주는 값은 검수·리포트용."""
     n = int(round(tl.duration * SR))
@@ -153,7 +167,8 @@ def mix(tl: Timeline, out: Path, music_volume: float = 0.18, beats: Beats | None
         if ref is None and nature is None:
             mus *= db(base)
         elif ref is None:
-            mus *= db(base) * min(1.0, music_volume * 3.2)
+            dip = spotlight(tl.sound, n)
+            mus *= db(base) * (min(1.0, music_volume * 3.2) if dip is None else dip[:, None])
         else:
             mus *= db(base) * min(1.0, music_volume * 1.8)      # 말이 없을 때 크기
             mus *= duck_curve(ref, -7.5)[:, None]               # 말하는 동안 더 작게

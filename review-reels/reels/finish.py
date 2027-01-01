@@ -143,7 +143,8 @@ def finish(tl: Timeline, media: list[Media], work: Path, opt: Options, *, stem: 
             return cache[key]
 
         if opt.subtitle_style != "off" or ci == 0:
-            t.captions = build_captions(toks, cv.layout, str(font.file), t.cuts(), t.frames / FPS, t.names, t.breaks)
+            t.captions = build_captions(toks, cv.layout, str(font.file), t.cuts(), t.frames / FPS, t.names, t.breaks,
+                                        own=t.mode == "montage")
         lines = len(wrap_title(t.title).split("\\N")) if t.title else 0
         place(t, look_at, cv.layout, lines)
         place_notes(t, [v.region for v in views], look_at, cv.layout, cv.h)

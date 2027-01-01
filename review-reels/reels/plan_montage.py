@@ -26,11 +26,13 @@ from .media import Media
 from .music import Beats, analyze, tonality
 from .plan_review import Footage, _photo_move, _video_move, exposure_match
 from .plan_talk import same_frame
+from .subtitles import token_times
 from .timeline import FPS, Badge, Clip, Shot, Timeline
 from .vision import best_windows, focus_point, gaussian_smooth, same_view, view_features
 
 USABLE = 0.35
 FLIP = 0.8                 # 네컷 사진 한 칸을 보여 주는 시간(초)
+PICKED = -15.0             # 음악 위에 얹으려고 고른 현장 소리(웃음·말)의 크기 (LUFS)
 
 
 @dataclass
@@ -590,6 +592,30 @@ def _finish_plan(media: list[Media], shots: list[Shot], clips: list[Clip], style
     return tl
 
 
+def _sound_of(r: dict) -> float | None:
+    """계획표의 sound: true·1 = 이 컷의 현장 소리를 또렷하게, false·0 = 끔(이름이 들릴 때), 0.5 = 절반."""
+    v = r.get("sound")
+    try:
+        return None if v in (None, "") else float(np.clip(float(v), 0.0, 2.0))
+    except (TypeError, ValueError):
+        return None
+
+
+def _said(r: dict, length: float, log=print) -> list[tuple[str, float, float]]:
+    """계획표의 say: "까꿍!" 또는 [["하나", 0.2, 0.9], ["둘!", 1.5, 2.3]] (말, 컷이 시작되고 몇 초부터, 몇 초까지)."""
+    v = r.get("say")
+    rows = [v] if isinstance(v, list) and v and isinstance(v[0], str) else v if isinstance(v, list) else [[v]]
+    out = []
+    for x in rows:
+        try:
+            text, a, b = (*x, 0.12, length - 0.12)[:3] if len(x) == 1 else x
+            if str(text or "").strip():
+                out.append((str(text), max(0.0, float(a)), min(length, float(b))))
+        except (TypeError, ValueError):
+            log(f"⚠ 말 자막 {x!r} 을(를) 읽지 못해 건너뜁니다. [\"말\", 시작 초, 끝 초] 로 적어 주세요")
+    return out
+
+
 def _chosen(media: list[Media], rows: list[dict], ear: dict[int, Sounding], style: str, music: str, cv: Canvas, title: str,
             sound: bool, match: str, log) -> Timeline:
     """사람이 정한 컷 목록 그대로 타임라인을 만든다."""
@@ -613,12 +639,15 @@ def _chosen(media: list[Media], rows: list[dict], ear: dict[int, Sounding], styl
     for i, r in enumerate(rows):
         m = media[r["media"]]
         a, e = round(edges[i] * FPS), round(edges[i + 1] * FPS)
-        sp = float(np.clip(float(r.get("speed") or 1.0), 0.3, 4.0))
+        sp = 1.0 if r.get("speed") in (None, "") else float(r["speed"])
+        sp = 0.0 if sp <= 0 else float(np.clip(sp, 0.3, 4.0))      # 0 = 그 순간에서 멈춘 화면
         src = 0.0 if m.kind == "image" else float(np.clip(float(r.get("from") or 0.0), 0.0, max(0.0, m.duration - 0.2)))
         if m.kind == "video" and src + (e - a) / FPS * sp > m.duration + 0.05:
             src = max(0.0, m.duration - (e - a) / FPS * sp)
             log(f"{i + 1}번 컷: 원본 끝에 맞춰 {src:.1f}초부터 씁니다")
         s = _shot(m, a, max(1, e - a), src, sp, cv, i, "지정한 구간")
+        if sp == 0 and m.kind == "video":
+            s.move, s.amount, s.stabilize, s.why = "in", 0.05, False, "그 순간에서 멈춤"
         s.zoom = float(np.clip(float(r.get("zoom") or 1.0), 1.0, 2.5))
         s.sync = style == "live"
         if re.fullmatch(r"fill|fit(:(0?\.\d+|1(\.0+)?))?", str(r.get("frame") or "")):
@@ -636,34 +665,49 @@ def _chosen(media: list[Media], rows: list[dict], ear: dict[int, Sounding], styl
             s.link = True                                  # 원본이 그대로 이어진다
         shots.append(s)
     clips: list[Clip] = []
-    if sound and style != "beat":
+    want = [_sound_of(r) for r in rows]                    # 컷마다 정한 현장 소리. 안 정했으면 박자 방식은 끄고 나머지는 켠다
+    if sound:
         i = 0
         while i < len(shots):                              # 이어지는 컷들은 소리를 끊지 않는다
             j = i + 1
-            while j < len(shots) and shots[j].link:
+            while j < len(shots) and shots[j].link and want[j] == want[i]:
                 j += 1
             s, m = shots[i], media[shots[i].media]
-            if m.kind == "video" and m.has_audio and 0.97 <= s.speed <= 1.03:
+            on = want[i] if want[i] is not None else float(style != "beat")
+            if on > 0 and m.kind == "video" and m.has_audio and 0.97 <= s.speed <= 1.03:
                 n = sum(x.frames for x in shots[i:j]) / FPS
-                over = 0.35 if style == "live" else 0.18
+                over = 0.35 if style == "live" else 0.06 if want[i] else 0.18        # 고른 소리는 앞뒤의 다른 말(이름)이 새지 않게 바짝
                 pre = min(over, s.src_in) if i else 0.0
                 post = min(over, max(0.0, m.duration - s.src_in - n)) if j < len(shots) else 0.0
-                vol = even_volume(m, s.src_in, s.src_in + n) if style == "live" else \
-                    10 ** (float(np.clip(-26.0 - ear[s.media].peak, -14, 16)) / 20)
-                clips.append(Clip(str(m.path), s.t0 - pre, s.src_in - pre, n + pre + post, vol, 2 * over if i else 0.1,
+                if style == "live":
+                    vol = even_volume(m, s.src_in, s.src_in + n)
+                elif want[i]:
+                    vol = even_volume(m, s.src_in, s.src_in + n, PICKED)
+                else:
+                    vol = 10 ** (float(np.clip(-26.0 - ear[s.media].peak, -14, 16)) / 20)
+                clips.append(Clip(str(m.path), s.t0 - pre, s.src_in - pre, n + pre + post, vol * on, 2 * over if i else 0.1,
                                   2 * over if post else 0.7))
             i = j
     tl = _finish_plan(media, shots, clips, style, music, beats, start, title, match, len({s.media for s in shots}), cv, rows)
     tl._rows = rows                                        # 사람이 적은 글·구도를 계획표에 그대로 남긴다 (저장되지 않음)
     for i, (s, r) in enumerate(zip(shots, rows)):
         if str(r.get("text") or "").strip():
-            j = i + 1                                      # 네컷 사진이면 넘기는 동안 계속 보인다
-            while j < len(shots) and _same_strip(media[shots[j].media], media[s.media]) and not rows[j].get("text"):
+            j = i + 1                                      # 네컷 사진이면 넘기는 동안, 짧은 컷이면 같은 영상이 이어지는 동안 계속 보인다
+            while j < len(shots) and not rows[j].get("text") and (_same_strip(media[shots[j].media], media[s.media])
+                                                                  or shots[j].media == s.media and shots[j - 1].t1 - s.t0 < 1.8):
                 j += 1
             tl.badges.append(Badge(s.t0 + 0.12, shots[j - 1].t1 - 0.08, str(r["text"]), kind="note"))
+        if str(r.get("big") or "").strip():                # 가운데 큰 글은 잠깐만. 마지막 컷이나 멈춘 화면이면 끝까지
+            till = s.t1 if i == len(shots) - 1 or s.speed == 0 else min(s.t1, s.t0 + 1.2) - 0.03
+            tl.badges.append(Badge(s.t0 + (0.04 if i else 0.0), till, str(r["big"]), kind="big"))
+        for text, a, b in _said(r, s.frames / FPS, log):        # 이 컷에서 들리는 말의 자막
+            tl.breaks.append(len(tl.words))
+            tl.words += [(w.text, round(s.t0 + a + w.start, 3), round(s.t0 + a + w.end, 3)) for w in token_times(text, [], max(0.3, b - a))]
     heads = [i for i, r in enumerate(rows) if i and str(r.get("title") or "").strip()]
     for i, j in zip(heads, [*heads[1:], None]):            # 장 제목: 첫 제목만큼 보이고, 마지막 컷이면 끝까지
         end = tl.frames / FPS if i == len(rows) - 1 else min(shots[i].t0 + 3.2, shots[j].t0 if j else tl.frames / FPS)
+        if 0 < shots[i].t1 - end < 2.0:                    # 같은 컷이 조금 남았으면 컷이 끝날 때까지
+            end = shots[i].t1
         tl.badges.append(Badge(shots[i].t0 + 0.1, end, str(rows[i]["title"]), kind="title"))
         if tl.title_until is not None:
             tl.title_until = min(tl.title_until, shots[heads[0]].t0)

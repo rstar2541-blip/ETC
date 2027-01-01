@@ -21,7 +21,8 @@ from .media import Media
 from .timeline import FPS, Shot, Timeline
 
 # 품질: final = 올리는 본편, draft = 절반 크기 빠른 미리보기
-FINAL_ENC = {"final": ["-preset", "slow", "-crf", "18"], "draft": ["-preset", "veryfast", "-crf", "26"]}
+# 본편은 화질을 먼저 지키되 초당 10Mb 까지만 (인스타·유튜브가 다시 압축하는 크기의 두 배. 잡티 많은 폰 영상이 쓸데없이 커지지 않게)
+FINAL_ENC = {"final": ["-preset", "slow", "-crf", "18", "-maxrate", "10M", "-bufsize", "20M"], "draft": ["-preset", "veryfast", "-crf", "26"]}
 
 
 # ---------------------------------------------------------------- 사이 프레임 만들기 (슬로모션·늘린 영상)

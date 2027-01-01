@@ -7,9 +7,10 @@
   broll = 말 위에 얹는 설명 화면. over = 문장 번호, offset = 그 문장이 시작되고 몇 초 뒤, from = 소재의 몇 초부터.
 말이 없는 영상(montage)
   shots 의 순서 = 영상 순서. from = 소재의 몇 초부터, length = 몇 초 동안.
-  더 적을 수 있는 것: text = 사진 아래 작은 글(날짜·장소), title = 이 컷부터 위쪽에 뜨는 장 제목, zoom = 1.2 (배율), focus = [0.5, 0.3] (가운데로 볼 점, 0~1),
+  더 적을 수 있는 것: text = 사진 아래 작은 글(날짜·장소), title = 이 컷부터 위쪽에 뜨는 장 제목, big = 가운데에 잠깐 크게 뜨는 글(3·2·1), zoom = 1.2 (배율), focus = [0.5, 0.3] (가운데로 볼 점, 0~1),
   frame = fill(꽉 채움) · fit(전체) · fit:0.8(80%만), move = in·out·left·right·up·down·hold, amount = 0.08 (움직임 크기),
-  transition = dissolve·dip·push_left…. 네컷 사진은 파일 이름으로 적으면 모든 칸을 차례로 넘긴다 (length = 전체 시간).
+  speed = 0.5 (느리게)·0 (from 의 그 순간에서 멈춘 화면), transition = dissolve·dip·push_left…, sound = 1(이 컷의 웃음·말을 음악 위로 또렷하게)·0(끔: 이름이 들릴 때)·0.5(절반),
+  say = 이 컷에서 들리는 말(자막으로): "까꿍!" 또는 [["하나", 0.2, 0.9], ["둘!", 1.5, 2.3]] (컷이 시작되고 몇 초부터 몇 초까지). 네컷 사진은 파일 이름으로 적으면 모든 칸을 차례로 넘긴다 (length = 전체 시간).
 """
 
 from __future__ import annotations
@@ -189,7 +190,7 @@ def montage_plan(tl: Timeline, media: list[Media], style: str, *, title: str, po
         r["why"] = s.why
         rows.append(r)
     for r, given in zip(rows, getattr(tl, "_rows", None) or []):
-        r.update({k: given[k] for k in ("title", "text", "zoom", "focus", "frame", "move", "amount") if given.get(k) not in (None, "")})
+        r.update({k: given[k] for k in ("title", "text", "big", "sound", "say", "speed", "zoom", "focus", "frame", "move", "amount") if given.get(k) not in (None, "")})
     d = {"mode": "montage", "style": style, "title": title, "post_caption": post_caption, "hashtags": list(hashtags), "shots": rows}
     left = getattr(tl, "_unused", None)
     if left:                                               # 넣고 싶으면 이 줄을 shots 로 옮기면 된다
@@ -206,7 +207,7 @@ def montage_shots(d: dict, media: list[Media], log=print) -> list[dict]:
                                                                         (m.src.stem.rsplit("-", 1)[0] + m.src.suffix).lower())]
         if parts:                                          # 네컷 사진 전체를 적었으면 칸마다 고르게 나눈다
             each = round(float(r.get("length") or 0.8 * len(parts)) / len(parts), 3)
-            out += [{**{k: v for k, v in r.items() if not n or k not in ("title", "text", "transition")}, "media": k, "length": each}
+            out += [{**{k: v for k, v in r.items() if not n or k not in ("title", "text", "big", "say", "transition")}, "media": k, "length": each}
                     for n, k in enumerate(parts)]
             continue
         k = find_media(r.get("clip"), media)
