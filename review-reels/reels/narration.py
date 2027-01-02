@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import asyncio
 import difflib
+import json
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -191,23 +192,34 @@ class Narrator:
 
 
 def _one_take(texts: list[str], voice: str, rate: int, work: Path, log=print):
-    """edge-tts 로 대본 전체를 한 번에. 실패하거나 글자가 어긋나면 None (장면별 방식으로 넘어감)."""
-    from .tts import _edge_one
+    """edge-tts 로 대본 전체를 한 번에. 실패하거나 글자가 어긋나면 None (장면별 방식으로 넘어감).
 
-    raw = work / "take.mp3"
+    같은 대본·목소리·빠르기면 전에 받은 음성을 그대로 쓴다 (초안과 본편의 컷 자리가 달라지지 않게)."""
+    raw, note = work / "take.mp3", work / "take.json"
     joined = " ".join(t if re.search(r"[.!?…,~]$", t) else t + "." for t in (t.strip() for t in texts))
-    err = None
-    for _ in range(2):                                   # 잠깐 끊긴 것이면 한 번 더
-        try:
-            words = asyncio.run(_edge_one(joined, voice, rate, raw))
-            break
-        except ImportError:
+    words = None
+    try:
+        old = json.loads(note.read_text(encoding="utf-8"))
+        if old["say"] == [voice, rate, joined] and raw.stat().st_size:
+            words = [(float(a), float(b), str(w)) for a, b, w in old["words"]]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    if words is None:
+        from .tts import _edge_one
+
+        err = None
+        for _ in range(2):                               # 잠깐 끊긴 것이면 한 번 더
+            try:
+                words = asyncio.run(_edge_one(joined, voice, rate, raw))
+                break
+            except ImportError:
+                return None
+            except Exception as e:
+                err = e
+        else:
+            log(f"한 번에 읽기 실패({err.__class__.__name__}) → 장면별로 만듭니다.")
             return None
-        except Exception as e:
-            err = e
-    else:
-        log(f"한 번에 읽기 실패({err.__class__.__name__}) → 장면별로 만듭니다.")
-        return None
+        note.write_text(json.dumps({"say": [voice, rate, joined], "words": words}, ensure_ascii=False), encoding="utf-8")
     per = split_words(words, texts)
     if per is None:
         log("한 번에 읽은 음성이 대본과 글자가 달라 장면별로 만듭니다.")

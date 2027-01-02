@@ -28,6 +28,12 @@ class Scene:
     hints: list[dict] = field(default_factory=list)
 
 
+def tidy_tags(tags) -> list[str]:
+    """해시태그 모양 맞추기: 빠진 # 을 붙이고, 띄어쓴 것은 붙이고, 겹친 것은 한 번만."""
+    out = ["#" + "".join(str(t).replace("#", " ").split()) for t in tags or []]
+    return list(dict.fromkeys(t for t in out if t != "#"))
+
+
 @dataclass
 class Script:
     title: str
@@ -54,7 +60,7 @@ class Script:
         sc = cls(
             title=str(d.get("title") or "").strip(),
             scenes=scenes,
-            hashtags=[h if h.startswith("#") else f"#{h}" for h in (str(x).strip() for x in d.get("hashtags", [])) if h],
+            hashtags=tidy_tags(d.get("hashtags")),
             post_caption=str(d.get("post_caption") or "").strip(),
             source=str(d.get("source") or "edited"),
         )

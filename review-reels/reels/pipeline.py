@@ -12,7 +12,7 @@ from .config import Options, ReviewInfo, ensure_dir
 from .finish import Result, finish, names_of
 from .media import Media, prepare_media
 from .motion import OutroInfo
-from .script import Script, generate_script, parse_manual
+from .script import Script, generate_script, parse_manual, tidy_tags
 from .subtitles import clean_text
 from .timeline import Clip, Timeline
 
@@ -188,6 +188,7 @@ def manifest_of(res: Result, tl: Timeline, opt: Options, summary: str, *, title:
 def deliver(work: Path, opt: Options, tl: Timeline, res: Result, report: dict, *, title: str, post_caption: str, hashtags: list[str],
             info: ReviewInfo, engines: list[str], source: str, mode: str, log=print) -> dict:
     """게시글 문구와 업로드 정보(publish.json)를 쓰고, 모든 편집 방식이 똑같은 모양으로 결과를 돌려준다."""
+    hashtags = tidy_tags(hashtags)
     d = manifest_of(res, tl, opt, report["summary"], title=title, post_caption=post_caption, hashtags=hashtags, info=info,
                     engines=engines, source=source, mode=mode)
     (work / "publish.json").write_text(json.dumps(d, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -206,7 +207,7 @@ def deliver(work: Path, opt: Options, tl: Timeline, res: Result, report: dict, *
     files += [(res.srt, "자막 (SRT)"), (caption, "게시글 문구")] + ([(yt_caption, "유튜브 설명")] if yt_caption else [])
     files = [(p, label) for p, label in files if Path(p).stat().st_size]   # 자막이 없는 영상의 빈 자막 파일은 뺀다
     names = ", ".join(v["video"].name for v in res.outputs.values())
-    voice = f", 음성: {', '.join(engines) or '없음'}" if mode == "review" else ""
+    voice = f", 음성: {', '.join(engines) or '없음'}" if mode == "review" or engines else ""
     return {
         "video": primary["video"], "srt": res.srt, "vtt": res.vtt, "cover": primary["cover"], "caption": caption,
         "caption_youtube": yt_caption, "outputs": res.outputs, "publish": work / "publish.json",

@@ -719,8 +719,9 @@ def view_features(bgr: np.ndarray, side: int = 640):
     return np.float32([q.pt for q in pts]).reshape(-1, 2), desc, max(g.shape)
 
 
-def same_view(a, b) -> bool:
-    """거의 같은 자리·구도에서 연달아 찍은 두 장인지 (view_features 결과 둘)."""
+def same_view(a, b, share: float = 0.30, shift: float = 0.14) -> bool:
+    """거의 같은 자리·구도에서 연달아 찍은 두 장인지 (view_features 결과 둘).
+    share = 서로 맞아야 할 특징점의 비율, shift = 화면이 움직여도 되는 거리 (긴 변 비율)."""
     (pa, da, sa), (pb, db, _) = a, b
     if da is None or db is None or min(len(pa), len(pb)) < 40:
         return False
@@ -729,9 +730,9 @@ def same_view(a, b) -> bool:
         return False
     x, y = pa[[h.queryIdx for h in hit]], pb[[h.trainIdx for h in hit]]
     M, inside = cv2.estimateAffinePartial2D(x, y, method=cv2.RANSAC, ransacReprojThreshold=4.0)
-    if M is None or inside.sum() < 0.30 * min(len(pa), len(pb)):
+    if M is None or inside.sum() < share * min(len(pa), len(pb)):
         return False
     size = float(np.hypot(M[0, 0], M[1, 0]))
     mid = M @ np.array([x[:, 0].mean(), x[:, 1].mean(), 1.0])
     move = float(np.hypot(mid[0] - x[:, 0].mean(), mid[1] - x[:, 1].mean())) / sa
-    return 0.88 < size < 1.14 and move < 0.14
+    return 0.88 < size < 1.14 and move < shift

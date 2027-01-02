@@ -20,6 +20,7 @@ from .camera import View, importance_on_canvas
 from .media import Media
 from .subtitles import LAYOUTS
 from .timeline import FPS, Timeline
+from .vision import same_view, view_features
 
 
 def _find(level: str, what: str, t: float | None = None) -> dict:
@@ -28,16 +29,29 @@ def _find(level: str, what: str, t: float | None = None) -> dict:
 
 # ---------------------------------------------------------------- 타임라인만 보고 알 수 있는 것
 
+def stays(m: Media, t0: float, t1: float) -> bool:
+    """한 영상의 두 순간이 같은 자리·같은 크기로 찍혔나 (카메라가 옮겨 갔으면 이어 붙여도 점프컷이 아니다)."""
+    k = 640 / max(m.width, m.height)
+    w, h = max(2, round(m.width * k / 2) * 2), max(2, round(m.height * k / 2) * 2)
+    pics = []
+    for t in (t0, t1):
+        with ff.FrameReader(m.path, m.info, w, h, float(np.clip(t, 0, max(0.0, m.duration - 0.15))), 0.3) as rd:
+            pics.append(rd.read())
+    return any(p is None for p in pics) or same_view(*(view_features(p) for p in pics), share=0.04, shift=0.25)
+
+
 def check_plan(tl: Timeline, views: list[View], media: list[Media], cv_layout: str, cv) -> list[dict]:
     out: list[dict] = []
     words = tl.words
     for i, s in enumerate(tl.shots):
         m = media[s.media]
-        if s.frames < 0.55 * FPS:
+        if s.frames < (0.28 if m.paper == "strip" else 0.55) * FPS:      # 네컷 사진은 일부러 빠르게 넘긴다
             own = s.sync and any(abs(c - e) < 0.1 for c in m.cuts for e in (s.src_in, s.src_in + s.src_len))
             out.append(_find("info" if own else "warn", f"컷이 {'원본부터' if own else '너무'} 짧음 ({s.frames / FPS:.2f}초)", s.t0))
         if views[i].shake_after > 0.0045:                  # 말·노래와 함께 찍힌 화면은 다른 구간으로 바꿀 수 없다
             out.append(_find("info" if s.sync else "warn", f"보정 뒤에도 떨림이 남음 (소재 {s.media + 1})", s.t0))
+        if m.side and not any(o.media == s.media for o in tl.shots[:i]):
+            out.append(_find("info", f"옆으로 누운 것 같음 (소재 {s.media + 1}). 맞다면 --turn 으로 세우기", s.t0))
         if views[i].scale > 2.2:
             out.append(_find("info", f"해상도가 낮아 {views[i].scale:.1f}배로 키움 (소재 {s.media + 1})", s.t0))
         if m.kind == "video" and s.src_in + s.src_len > m.duration + 0.12:
@@ -49,7 +63,8 @@ def check_plan(tl: Timeline, views: list[View], media: list[Media], cv_layout: s
                     out.append(_find("info", f"같은 장면이 두 번 나옴 (소재 {s.media + 1})", s.t0))
                     break
         if i and tl.shots[i - 1].media == s.media and s.trans == "cut" and abs(tl.shots[i - 1].zoom - s.zoom) < 0.1 \
-                and m.kind == "video" and abs(tl.shots[i - 1].src_in + tl.shots[i - 1].src_len - s.src_in) > 0.2 and tl.mode != "talk":
+                and m.kind == "video" and abs(tl.shots[i - 1].src_in + tl.shots[i - 1].src_len - s.src_in) > 0.2 and tl.mode != "talk" \
+                and stays(m, tl.shots[i - 1].src_in + tl.shots[i - 1].src_len, s.src_in):
             out.append(_find("warn", "같은 구도가 튀어 보일 수 있음 (점프컷)", s.t0))
     for t in tl.cuts() if tl.mode == "review" else []:     # 컷은 낱말이 시작되기 0.07초 앞에 놓으므로 그만큼은 경계로 본다
         for w, a, b in words:
@@ -209,7 +224,7 @@ def write_report(path: Path, tl: Timeline, views: list[View], media: list[Media]
         L.append(f"- 음량 {meas['lufs']} LUFS · 최고 {meas['peak']} dBTP")
     if sound.get("music"):
         mu = sound["music"]
-        L.append(f"- 배경음악 {mu['bpm']:.0f} BPM, {mu['from']:.1f}초 지점부터 사용")
+        L.append(f"- 배경음악 {mu['bpm']:.0f} BPM, {mu['from']:.1f}초 지점부터 사용" if mu["bpm"] else "- 배경음악: 이 영상에 맞춰 쓴 곡을 그대로 사용")
     L += [f"- {n}" for n in tl.notes]
     L += ["", "## 검수", ""]
     L += [f"- {_MARK[f['level']]} " + (f"{f['t']:.1f}초: " if "t" in f else "") + f["what"] for f in finds] or ["- 문제 없음"]

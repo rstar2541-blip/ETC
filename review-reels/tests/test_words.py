@@ -8,12 +8,16 @@ from pathlib import Path
 
 from . import material  # noqa: F401  (reels 를 찾을 수 있게)
 from reels.config import DEFAULT_MODEL, Options, ReviewInfo
+from reels.finish import spoken_captions
 from reels.folder import parse_info_text
-from reels.phrase import Tok, group
-from reels.script import Script, parse_manual, template_script
+from reels.fonts import find_font
+from reels.phrase import Tok, break_strength, group
+from reels.script import Script, parse_manual, template_script, tidy_tags
 from reels.speech import Word, respell
 from reels.story import headline, topic
 from reels.studio import title_from
+from reels.subtitles import build_captions
+from reels.timeline import Timeline
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -63,6 +67,21 @@ class Captions(unittest.TestCase):
         self.assertEqual(split("우리 아기는 거부감 없이 잘 받아먹더라고요."), ["우리 아기는 거부감 없이", "잘 받아먹더라고요."])
         self.assertEqual(split("아기한테 주기 마음이 놓이더라고요."), ["아기한테 주기", "마음이 놓이더라고요."])
         self.assertEqual(split("나는 1990년 10월 12일 서울에서 태어났어."), ["나는", "1990년 10월 12일", "서울에서 태어났어."])
+
+    def test_permission_is_not_split(self):
+        """"들어가도 / 되는지" 처럼 허락을 묻는 말이 갈라지지 않는다."""
+        for text in ("지금 들어가도 되는지 물어보는 것", "이제 먹어도 돼요 천천히", "지금 가도 괜찮아요 정말"):
+            w = text.split()
+            i = next(k for k, x in enumerate(w) if x.endswith("도"))
+            self.assertLess(break_strength(w)[i], 0.15, text)
+
+    def test_subtitle_file_has_every_word_once(self):
+        """같은 순간에 시작하는 두 낱말("이 집")이 자막 파일에서 하나로 바뀌지 않는다. 마침표·쉼표는 되살린다."""
+        words = [("이", 0.5, 0.5), ("집", 0.5, 0.9), ("고양이가,", 0.9, 1.5), ("아침을", 1.6, 2.1), ("엽니다.", 2.1, 2.9)]
+        tl = Timeline("montage", 120, words=words)
+        tl.captions = build_captions([Tok(*w) for w in words], "9:16", str(find_font(lambda *_: None).file), [], 4.0)
+        self.assertNotIn(",", tl.captions[0].text)
+        self.assertEqual(" ".join(c.text for c in spoken_captions(tl)), "이 집 고양이가, 아침을 엽니다.")
 
     def test_name_is_not_split(self):
         toks = [Tok(w, i * 0.3, i * 0.3 + 0.28) for i, w in enumerate("오늘은 갤럭시 북6 를 직접 써 봤어요".split())]
@@ -121,6 +140,10 @@ class Scripts(unittest.TestCase):
         sc = Script.from_dict(d, 2)
         self.assertTrue(all(0 <= k < 2 for s in sc.scenes for k in s.media))
         self.assertEqual(Script.from_dict(sc.to_dict(), 2).to_dict(), sc.to_dict())
+
+    def test_hashtags_are_tidied(self):
+        self.assertEqual(tidy_tags(["육아", "#일상", "# 새해 인사", "육아", " ", "#"]), ["#육아", "#일상", "#새해인사"])
+        self.assertEqual(tidy_tags(None), [])
 
     def test_sponsored_review_is_marked(self):
         sc = template_script(ReviewInfo(name="버터", pros=["부드러워요"], sponsored=True), 2)

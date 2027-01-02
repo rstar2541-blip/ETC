@@ -1,6 +1,7 @@
 """사진·영상 불러오기.
 
 - 사진: EXIF 회전, HEIC, 넓은 색역(Display P3) → sRGB, 투명 배경 처리 후 중요한 영역·얼굴 찾기
+  앨범을 찍은 사진은 반듯하게 펴고, 네컷 사진은 칸마다 나눈다 (prints)
 - 영상: vision.scan_video 로 흔들림·초점·얼굴·장면 전환을 재서 쓸 만한 구간을 미리 알아 둔다
 """
 
@@ -17,7 +18,7 @@ from pathlib import Path
 import cv2
 import numpy as np
 
-from . import ff, vision
+from . import ff, prints, vision
 from .config import IMAGE_EXTS, VIDEO_EXTS, ensure_dir
 
 try:  # 아이폰 HEIC 사진 지원 (선택)
@@ -55,7 +56,10 @@ class Media:
     keyframes: list[Path] = field(default_factory=list)
     keytimes: list[float] = field(default_factory=list)
     created: str = ""                          # 촬영 시각 (있으면)
-    side: int = 0                              # 옆으로 누운 영상으로 보이면 바로 세울 방향 (시계 방향 90도 횟수)
+    side: int = 0                              # 옆으로 누운 소재로 보이면 바로 세울 방향 (시계 방향 90도 횟수)
+    origin: int = -1                           # 사용자가 준 몇 번째 파일인지 (0부터). 네컷 사진은 여러 소재가 한 파일에서 나온다
+    paper: str = ""                            # "album" = 앨범을 찍은 옛 사진, "strip" = 네컷 사진의 한 칸, "frame" = 단색 테두리를 잘라 낸 사진
+    backdrop: np.ndarray | None = None         # 뒤에 흐리게 깔 그림. 네컷 사진은 칸이 바뀌어도 배경이 그대로여야 한다
     motion: object = field(default=None, repr=False)      # 사진에 입힐 입체 움직임 (depth_move.Motion · Wan 2.2)
     _burned: object = field(default=False, repr=False)
 
@@ -149,8 +153,14 @@ def _photo_time(src: Path) -> str:
         return ""
 
 
-def _prepare_image(idx: int, src: Path, out_dir: Path, turn: int = 0) -> Media:
+def _prepare_image(idx: int, src: Path, out_dir: Path, turn: int = 0, quad: np.ndarray | None = None,
+                   box: tuple[int, int, int, int] | None = None) -> Media:
+    """quad = 앨범 속 사진의 네 모서리(반듯하게 편다), box = 네컷 사진에서 잘라 쓸 칸."""
     im = load_photo(src)
+    if box is not None:
+        im = im.crop(box)
+    if quad is not None:
+        im = Image.fromarray(prints.flatten(np.asarray(im), quad))
     if turn % 4:
         im = im.rotate(-90 * (turn % 4), expand=True)
     path = out_dir / f"m{idx:02d}.jpg"
@@ -320,10 +330,10 @@ class _OwnOnly(pickle.Unpickler):
         raise pickle.UnpicklingError(f"{module}.{name}")
 
 
-def _key(jobs: list[tuple[int, Path]], turns: dict[int, int]) -> str:
+def _key(jobs: list[tuple[int, Path]], turns: dict[int, int], paper: bool) -> str:
     """같은 파일들을 같은 분석 코드로 재는지 알아보는 값."""
-    h = hashlib.sha256()
-    for f in (Path(__file__), Path(vision.__file__), Path(ff.__file__)):
+    h = hashlib.sha256(str(paper).encode())
+    for f in (Path(__file__), Path(vision.__file__), Path(ff.__file__), Path(prints.__file__)):
         h.update(f.read_bytes())
     for i, p in jobs:
         st = p.stat() if p.exists() else None
@@ -356,16 +366,20 @@ def _save_items(file: Path, key: str, items: list[Media]) -> None:
                 m.scan.thumbs = thumbs[m.index]
 
 
+_PAPER = {"album": " · 앨범 사진을 반듯하게", "strip": " · 네컷 사진의 한 칸", "frame": " · 테두리를 잘라 냄", "": ""}
+
+
 def _say(m: Media, log, many: bool = True) -> None:
     log(f"[{m.index + 1}] {m.src.name}: {'영상 %.1f초' % m.duration if m.kind == 'video' else '사진'} {m.width}×{m.height}"
-        + (f" · ⚠ {m.flaw}" if m.flaw else ""))
+        + _PAPER[m.paper] + (f" · ⚠ {m.flaw}" if m.flaw else ""))
     if m.side:
-        log(f"⚠ {m.index + 1}번 {m.src.name}: 옆으로 누운 영상처럼 보입니다. 맞다면 "
-            f"'--turn {f'{m.index + 1}:' if many else ''}{m.side * 90}' (info.txt 는 '회전: …')를 넣고 다시 실행하세요.")
+        log(f"⚠ {m.index + 1}번 {m.src.name}: 옆으로 누운 {'영상' if m.kind == 'video' else '사진'}처럼 보입니다. 맞다면 "
+            f"'--turn {f'{m.origin + 1}:' if many else ''}{m.side * 90}' (info.txt 는 '회전: …')를 넣고 다시 실행하세요.")
 
 
-def prepare_media(paths: list[Path], work_dir: Path, log=print, turns: dict[int, int] | None = None) -> list[Media]:
-    """소재를 읽고 잰다. turns = {소재 번호(0부터): 시계 방향 90도 횟수} 로 누운 영상을 세운다."""
+def prepare_media(paths: list[Path], work_dir: Path, log=print, turns: dict[int, int] | None = None, paper: bool = False) -> list[Media]:
+    """소재를 읽고 잰다. turns = {준 파일 번호(0부터): 시계 방향 90도 횟수} 로 누운 소재를 세운다.
+    paper = 앨범을 찍은 사진은 펴고 세우고, 네컷 사진은 나눈다 (리뷰에서는 제품 사진을 건드리지 않게 끈다)."""
     out_dir = ensure_dir(Path(work_dir) / "media")
     turns = turns or {}
     jobs = []
@@ -377,32 +391,68 @@ def prepare_media(paths: list[Path], work_dir: Path, log=print, turns: dict[int,
             log(f"지원하지 않는 형식이라 건너뜀: {Path(p).name}")
     if not jobs:
         raise ValueError("사용할 수 있는 사진·영상이 없습니다.")
-    store, key = out_dir / "analysis.bin", _key(jobs, turns)
+    store, key = out_dir / "analysis.bin", _key(jobs, turns, paper)
     items = _load_items(store, key)
     if items:
         for m in items:
-            _say(m, log, len(items) > 1)
+            _say(m, log, len(jobs) > 1)
         log("소재가 그대로라 지난번 분석을 다시 씁니다")
         return items
 
+    def glance(todo: list, near_album: bool = False) -> dict[int, prints.Sheet]:
+        def look(job):
+            try:
+                return prints.look(cv2.cvtColor(np.asarray(load_photo(job[1])), cv2.COLOR_RGB2BGR), near_album)
+            except Exception:                              # 읽지 못하는 파일은 아래에서 알린다
+                return None
+        return {i: s for (i, _), s in zip(todo, ff.parallel(look, todo, workers=min(3, ff.cpu_count()))) if s is not None}
+
+    photos = [j for j in jobs if paper and j[1].suffix.lower() in IMAGE_EXTS]
+    sheets = glance(photos)
+    if sum(s.quad is not None and not s.framed for s in sheets.values()) >= 2:                # 앨범을 여러 장 찍었으면 여백이 조금만 보이는 장도 다시 본다
+        sheets.update(glance([j for j in photos if j[0] in sheets and sheets[j[0]].quad is None and not sheets[j[0]].boxes], True))
+    upright, album, maybe = prints.settle(sheets)
+    todo = []                                              # (준 파일 번호, 파일, 네컷의 몇 번째 칸)
+    for i, p in jobs:
+        boxes = sheets[i].boxes if i in sheets else []
+        todo += [(i, p, k) for k in range(len(boxes))] or [(i, p, None)]
+
     def one(job):
-        i, p = job
+        n, (i, p, part) = job
         try:
-            make = _prepare_image if p.suffix.lower() in IMAGE_EXTS else _prepare_video
-            m = make(i, p, out_dir, turns.get(i, 0))
-            m.side = 0 if turns.get(i) else looks_sideways(m)
+            if p.suffix.lower() in VIDEO_EXTS:
+                m = _prepare_video(n, p, out_dir, turns.get(i, 0))
+                m.side = 0 if turns.get(i) else looks_sideways(m)
+            elif part is not None:
+                m = _prepare_image(n, p, out_dir, turns.get(i, 0), box=sheets[i].boxes[part])
+                m.src, m.paper = p.with_name(f"{p.stem}-{part + 1}{p.suffix}"), "strip"
+            else:
+                m = _prepare_image(n, p, out_dir, turns.get(i, upright.get(i, 0)), quad=sheets[i].quad if i in sheets else None)
+                m.side = 0 if turns.get(i) else maybe.get(i, 0)
+                if i in album:                             # 파일의 시각은 앨범을 다시 찍은 때라 쓸모가 없다
+                    m.paper, m.created = "album", ""
+                elif i in sheets and sheets[i].framed:
+                    m.paper = "frame"
+            m.origin = i
             return m
         except Exception as e:  # 깨진 파일 하나 때문에 전체가 멈추지 않게
             return p, e
 
     items = []
-    for r in ff.parallel(one, jobs, workers=min(3, ff.cpu_count())):
+    for r in ff.parallel(one, list(enumerate(todo)), workers=min(3, ff.cpu_count())):
         if isinstance(r, tuple):
             log(f"⚠ 읽을 수 없어 건너뜀: {r[0].name} ({str(r[1]).splitlines()[0][:100]})")
             continue
         _renumber(r, len(items))
         items.append(r)
         _say(r, log, len(jobs) > 1)
+    for i in {m.origin for m in items if m.paper == "strip"}:
+        parts = [m for m in items if m.origin == i]
+        mean = np.mean([cv2.resize(cv2.imread(str(m.preview)), (160, 120), interpolation=cv2.INTER_AREA).astype(np.float32) for m in parts], axis=0)
+        for m in parts:
+            m.backdrop = mean.astype(np.uint8)
+    if upright:
+        log(f"누워 있던 앨범 사진 {len(upright)}장을 바로 세웠습니다")
     if not items:
         raise ValueError("사용할 수 있는 사진·영상이 없습니다.")
     for m in items:

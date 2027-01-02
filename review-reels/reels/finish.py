@@ -20,7 +20,7 @@ from .mix import mix, to_aac
 from .motion import OutroInfo, render_outro
 from .music import Beats
 from .phrase import Tok
-from .subtitles import build_captions, clean_text, place, wrap_title, write_ass, write_srt, write_vtt
+from .subtitles import build_captions, clean_text, place, place_notes, wrap_title, write_ass, write_srt, write_vtt
 from .timeline import FPS, Timeline
 from .vision import best_windows
 
@@ -143,9 +143,11 @@ def finish(tl: Timeline, media: list[Media], work: Path, opt: Options, *, stem: 
             return cache[key]
 
         if opt.subtitle_style != "off" or ci == 0:
-            t.captions = build_captions(toks, cv.layout, str(font.file), t.cuts(), t.frames / FPS, t.names, t.breaks)
+            t.captions = build_captions(toks, cv.layout, str(font.file), t.cuts(), t.frames / FPS, t.names, t.breaks,
+                                        own=set(t.said))
         lines = len(wrap_title(t.title).split("\\N")) if t.title else 0
         place(t, look_at, cv.layout, lines)
+        place_notes(t, [v.region for v in views], look_at, cv.layout, cv.h)
         ass = f"{stem}{cv.suffix}.ass"
         write_ass(work / ass, t, cv.layout, font.family, str(font.file), opt.subtitle_style, mark)
 
@@ -188,9 +190,13 @@ def finish(tl: Timeline, media: list[Media], work: Path, opt: Options, *, stem: 
 def spoken_captions(tl: Timeline):
     """자막 파일용: 화면에서는 뺀 문장 부호(마침표·쉼표)를 원래대로 넣는다."""
     out = []
-    at = {round(s, 3): w for w, s, _ in tl.words}
-    for c in tl.captions:
+    said = [w for w, _, _ in tl.words]
+    if len(said) != sum(len(c.words) for c in tl.captions):      # 낱말 수가 다르면 짝을 지을 수 없어 화면 글자를 그대로 쓴다
+        return copy.deepcopy(tl.captions)
+    k = 0
+    for c in tl.captions:                                  # 차례로 짝짓는다 (같은 순간에 시작하는 두 낱말이 섞이지 않게)
         c2 = copy.deepcopy(c)
-        c2.lines = [[(at.get(round(s, 3), w), s, e) for w, s, e in ln] for ln in c2.lines]
+        c2.lines = [[(said[k + sum(map(len, c.lines[:i])) + j], s, e) for j, (_, s, e) in enumerate(ln)] for i, ln in enumerate(c.lines)]
+        k += len(c.words)
         out.append(c2)
     return out

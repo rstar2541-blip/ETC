@@ -170,7 +170,12 @@ def create_job():
 def job_status(job_id: str):
     job = _job(job_id)
     st = job.studio
-    media = [{"index": m.index, "file": m.src.name, "name": job.names[st.paths.index(m.src)] if m.src in st.paths else m.src.name, "kind": m.kind,
+    def shown(m) -> str:
+        """화면에 보일 이름. 네컷 사진은 '가족.jpg 2번 칸'."""
+        name = job.names[m.origin] if 0 <= m.origin < len(job.names) else m.src.name
+        return f"{name} {m.src.stem.rsplit('-', 1)[-1]}번 칸" if m.paper == "strip" else name
+
+    media = [{"index": m.index, "file": m.src.name, "name": shown(m), "kind": m.kind,
               "duration": round(m.duration, 1), "flaw": m.flaw, "thumb": f"/api/jobs/{job.id}/file/media/{m.preview.name}" if m.preview else None}
              for m in st.media]
     ready = job.status in ("ready", "done", "rendering", "error")

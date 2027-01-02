@@ -146,6 +146,7 @@ class Options:
     outro_cta: str = "저장하고 팔로우"
     stabilize: str = "auto"        # 손떨림 보정: auto | off
     match: str = "auto"            # 다른 컷보다 눈에 띄게 어둡거나 밝은 컷만 살짝 맞춤: auto | off
+    prints: str = "auto"           # 앨범을 찍은 사진은 펴고, 네컷 사진은 칸마다 나누기 (리뷰 제외): auto | off
     wan: str = "auto"              # 사진 컷을 Wan 2.2 로 입체로 움직이기: auto(설치돼 있으면) | off(확대·이동만)
     # ---- 자동 편집 (auto_edit.py · 폴더 · 웹 화면)
     mode: str = "auto"             # auto(소재를 보고 정함) | review(대본+AI 음성) | talk(말하는 영상 컷편집) | montage | shorts
@@ -154,7 +155,7 @@ class Options:
     fillers: bool = True           # 군말('음…')과 다시 말한 부분 빼기
     style: str = "auto"            # 몽타주: auto | beat(음악 박자) | live(노래·공연 소리) | natural(현장음)
     sound: str = "auto"            # 몽타주의 현장 소리: auto(살림) | off
-    turn: str = ""                 # 옆으로 누운 영상 세우기: "90"(전부) 또는 "1:90, 3:270"(소재 번호:시계 방향 각도)
+    turn: str = ""                 # 옆으로 누운 영상·사진 세우기: "90"(전부) 또는 "1:90, 3:270"(소재 번호:시계 방향 각도)
     count: int = 5                 # 쇼츠 개수
     words: str = ""                # 영상에 나오는 이름·상품명 (쉼표로 나눔). 받아쓰기와 자막 표기를 이대로 맞춘다
 
@@ -196,6 +197,7 @@ class Options:
             ("stabilize", {"auto", "off"}),
             ("match", {"auto", "off"}),
             ("wan", {"auto", "off"}),
+            ("prints", {"auto", "off"}),
             ("mode", set(MODES)),
             ("pace", {"calm", "natural", "fast", "none"}),
             ("style", {"auto", "beat", "live", "natural"}),

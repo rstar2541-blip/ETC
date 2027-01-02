@@ -74,7 +74,7 @@ def photo(name: str, seed: int, w: int = 900, h: int = 1200) -> Path:
 
 def beat_music(seconds: float = 20.0, bpm: float = 120.0) -> Path:
     """박자가 뚜렷한 음악 (킥 + 하이햇 + 화음)."""
-    out = folder() / "beat.wav"
+    out = folder() / f"beat_{seconds:g}_{bpm:g}.wav"
     if out.exists():
         return out
     sr = 48000

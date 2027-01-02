@@ -76,21 +76,28 @@ def choose_region(m: Media, imp: np.ndarray, faces: list, cv: Canvas, want: str 
     r = m.aspect / cv.aspect
     q = max(r, 1 / max(r, 1e-6))
     full = ("fill", (0, 0, W, H))
+    lift = lambda h: int(min((H - h) * 0.10, 0.06 * H)) if cv.vertical else 0  # noqa: E731
+    need = 1.0
+    if want.startswith("fit:"):
+        try:
+            need = float(want.split(":")[1])
+        except ValueError:
+            pass
+    if q <= 1.13 and need <= 0.9:                        # 화면과 같은 비율이어도 낮은 창으로 보여 달라고 적었으면 (가장자리에 있는 것을 가운데로)
+        if cv.vertical:
+            h = int(round(H * need / 2)) * 2
+            return "fit", (0, (H - h) // 2 - lift(h), W, h)
+        w = int(round(W * need / 2)) * 2
+        return "fit", ((W - w) // 2, 0, w, H)
     if q <= 1.13 or want == "fill":
         return full
-    if want.startswith("fit"):
-        try:
-            need = float(want.split(":")[1]) if ":" in want else 1.0
-        except ValueError:
-            need = 1.0
-    else:
+    if not want.startswith("fit"):
         need = crop_need(m, imp, faces, cv)
     if need <= 1.02 / q:
         return full
     if r > 1:
         w, h = W, min(H, int(round(W / (m.aspect * need) / 2)) * 2)
-        lift = int(min((H - h) * 0.10, 0.06 * H)) if cv.vertical else 0
-        return "fit", (0, (H - h) // 2 - lift, w, h)
+        return "fit", (0, (H - h) // 2 - lift(h), w, h)
     h, w = H, min(W, int(round(H * m.aspect / need / 2)) * 2)
     return "fit", ((W - w) // 2, 0, w, h)
 
@@ -339,7 +346,11 @@ def plan_view(shot: Shot, m: Media, cv: Canvas, pre: int, post: int, path: Path4
     x0, x1, y0, y1 = _bounds(sw, sh, rw, rh, s, D)
     hx, hy = rw / (2 * s) / sw, rh / (2 * s) / sh        # 보이는 절반 크기 (비율)
     aim = (0.5, 0.45 if cv.vertical else 0.47) if mode == "fill" else (0.5, 0.5)
-    if shot.focus is not None:
+    follow = shot.focus is not None and isinstance(shot.focus[0], (tuple, list))
+    if follow:                                           # 사람이 적은 길을 따라간다
+        k = np.array(sorted(shot.focus), float)
+        f = gaussian_smooth(np.stack([np.interp(tl, k[:, 0], k[:, d]) for d in (1, 2)], axis=1), 0.12 * FPS)
+    elif shot.focus is not None:
         f = np.tile(np.array(shot.focus, float), (n, 1))
     elif faces and m.kind == "video" and m.scan is not None:
         sl = m.scan.sidx(a - 0.4, b + 0.4)
@@ -364,7 +375,7 @@ def plan_view(shot: Shot, m: Media, cv: Canvas, pre: int, post: int, path: Path4
             f = np.stack([_follow(f[:, 0], 0.10 * hx * sw, FPS), _follow(f[:, 1], 0.10 * hy * sh, FPS)], axis=1)
         else:
             f = gaussian_smooth(f, 0.4 * FPS)
-    else:
+    elif not follow:
         f = np.tile(f.mean(axis=0), (n, 1))
     c0 = np.stack([np.clip(f[:, 0] - (aim[0] - 0.5) * rw / s, x0, max(x0, x1)),
                    np.clip(f[:, 1] - (aim[1] - 0.5) * rh / s, y0, max(y0, y1))], axis=1)

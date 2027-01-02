@@ -154,6 +154,8 @@ def _by_tags(a: str, b: str, ta: list[tuple[str, str]], tb: list[tuple[str, str]
         return 0.20 if last[1] == "SN" and first[1].startswith("NN") and first[1] != "NNB" else 0.04
     if last[1] == "EC":
         verb_next = first[1] in ("VV", "VA", "VX")
+        if last[0].endswith("도") and first[0] in ("되", "돼", "괜찮", "좋"):      # "들어가도 되는지", "먹어도 괜찮아요"
+            return 0.04
         if last[0] in ("어", "아", "게", "지", "여", "다") and verb_next:
             return 0.05
         if len(_bare(b)) <= 3 and verb_next and last[0] in ("면", "으면", "고", "어서", "아서"):  # "주면 돼요", "보고 싶어요"

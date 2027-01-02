@@ -2,6 +2,7 @@
 
 - 배경음악은 말이 시작되기 '전에' 미리 작아지고, 말 사이 짧은 쉼에서는 그대로 있다가,
   말이 끝난 뒤 천천히 돌아온다 (펌프질하듯 출렁이지 않게).
+- 음악에 맞춘 몽타주에 몇 컷만 현장 소리(웃음·말)를 얹으면, 그동안만 음악이 물러난다 (내레이션이 함께 있어도).
 - 전체 음량은 재서 한 번에 올리거나 내린다. 튀는 순간만 리미터가 잡는다.
 """
 
@@ -126,6 +127,28 @@ def master(x: np.ndarray, target: float = TARGET, peak: float = PEAK) -> tuple[n
     return y, {"lufs": round(res[0], 2), "peak": round(res[1], 2), "gain": round(float(gain), 2)}
 
 
+def spotlight(clips: list[Clip], n: int, depth: float = -9.0) -> np.ndarray | None:
+    """음악 위에 몇 컷만 현장 소리를 얹었을 때, 그동안만 음악을 줄이는 곡선 (샘플마다). 소리가 거의 계속 나오면 None."""
+    from .vision import gaussian_smooth
+
+    on = np.zeros(int(np.ceil(n / SR * 100)) + 1)
+    for c in clips:
+        on[max(0, int((c.at + c.fade_in / 2) * 100)): max(0, int((c.at + c.length - c.fade_out / 2) * 100))] = 1
+    if not on.any() or on.mean() > 0.7:
+        return None
+    g = 10 ** (depth * gaussian_smooth(on, 10) / 20)
+    return np.interp(np.arange(n) / SR * 100, np.arange(len(g)), g).astype(np.float32)
+
+
+def thud(seconds: float = 0.42) -> np.ndarray:
+    """도장 찍는 소리 '쿵': 낮게 떨어지는 북소리에 나무가 부딪는 짧은 소리."""
+    t = np.arange(int(seconds * SR)) / SR
+    low = np.sin(2 * np.pi * (52 * t + 62 * 0.035 * (1 - np.exp(-t / 0.035)))) * np.exp(-t / 0.085)
+    knock = np.sin(2 * np.pi * 410 * t) * np.exp(-t / 0.012) + 0.6 * np.sin(2 * np.pi * 930 * t) * np.exp(-t / 0.007)
+    x = 0.42 * low + 0.16 * knock
+    return (x * np.minimum(1, t / 0.0015)).astype(np.float32)
+
+
 def mix(tl: Timeline, out: Path, music_volume: float = 0.18, beats: Beats | None = None, log=print) -> dict:
     """타임라인의 소리를 섞어 wav 로. 돌려주는 값은 검수·리포트용."""
     n = int(round(tl.duration * SR))
@@ -144,7 +167,11 @@ def mix(tl: Timeline, out: Path, music_volume: float = 0.18, beats: Beats | None
             nature *= duck_curve(ref, -7.0)[:, None]
         total += nature
     if tl.music is not None and Path(tl.music.path).exists():
-        mus, b, start = fit_music(Path(tl.music.path), tl.duration, tl.cuts(), beats)
+        if tl.scored:                                          # 영상에 맞춰 쓴 음악은 손대지 않는다
+            b, start = Beats(), tl.music.src_in
+            mus = _fade(_load(Clip(tl.music.path, 0.0, start, tl.duration), True), 0.01, 0.05)
+        else:
+            mus, b, start = fit_music(Path(tl.music.path), tl.duration, tl.cuts(), beats)
         mus = mus[:n] if len(mus) >= n else np.pad(mus, ((0, n - len(mus)), (0, 0)))
         got = ff.loudness(mus, SR)
         # 음원마다 원래 크기가 달라서 먼저 같은 크기로 맞춘 뒤 볼륨을 적용한다
@@ -153,11 +180,20 @@ def mix(tl: Timeline, out: Path, music_volume: float = 0.18, beats: Beats | None
         if ref is None and nature is None:
             mus *= db(base)
         elif ref is None:
-            mus *= db(base) * min(1.0, music_volume * 3.2)
+            dip = spotlight(tl.sound, n)
+            mus *= db(base) * (min(1.0, music_volume * 3.2) if dip is None else dip[:, None])
         else:
             mus *= db(base) * min(1.0, music_volume * 1.8)      # 말이 없을 때 크기
             mus *= duck_curve(ref, -7.5)[:, None]               # 말하는 동안 더 작게
+            dip = spotlight(tl.sound, n, -4.0) if tl.mode == "montage" else None
+            if dip is not None:                                 # 내레이션 사이에 현장 소리를 들려주는 동안에도
+                mus *= dip[:, None]
         total += mus
+    for b in tl.badges:
+        if b.kind == "stamp":
+            a, x = int(b.start * SR), thud()
+            k = min(len(x), n - a)
+            total[a: a + k] += x[:k, None]
     total = np.nan_to_num(total, copy=False)
     if len(total) and float(np.abs(total).max()) > 1e-5:
         total, info = master(total)
