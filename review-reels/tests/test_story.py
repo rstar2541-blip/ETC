@@ -10,7 +10,7 @@ import numpy as np
 
 from . import material as mt
 from .test_live import strength, tone
-from reels import edit, ff, mix, narration, plan_montage, privacy
+from reels import edit, ff, mix, narration, plan_montage, preview, privacy
 from reels.audio import SR, decode, encode
 from reels.camera import choose_region, plan_view
 from reels.config import Canvas
@@ -118,6 +118,54 @@ class Story(unittest.TestCase):
         self.assertEqual([round(s.frames / 30, 2) for s in tl.shots], [2.4, 1.8])
         caps = build_captions([Tok(*w) for w in tl.words], "9:16", str(find_font(mt.quiet).file), tl.cuts(), tl.duration, breaks=tl.breaks, own=set(tl.said))
         self.assertEqual([c.live for c in caps], [False])    # 말 자막뿐이면 늘 쓰던 모양 그대로
+
+    def test_beat_never_cuts_the_words_we_want_to_hear(self):
+        for lead in ({"from": 0.5, "length": 2.4}, {"from": 0.5, "tell": SAY[1]}):       # 내레이션이 없을 때와 있을 때
+            for n in range(10, 24):                          # 살린 말이 컷 끝나기 0.1초 전에 끝난다
+                long = n / 10
+                rows = [(0, dict(lead)), (1, {"from": 1, "length": long, "sound": 1, "say": [["어서 와!", 0.2, round(long - 0.1, 2)]]}),
+                        (2, {"from": 1, "length": 2.4})]
+                tl = self.plan(rows)
+                got = tl.shots[1].frames / 30
+                self.assertGreaterEqual(got, long - 0.1 - 0.02, (lead, long))           # 박자에 맞춘다고 말끝을 자르지 않는다
+                self.assertLessEqual(got, long + 0.32, (lead, long))
+                self.assertEqual(tl.problems(), [])
+        tl = self.plan([(0, {"from": 0.5, "length": 2.4}), (1, {"from": 1, "length": 2.0}), (2, {"from": 1, "length": 2.4})])
+        self.assertAlmostEqual(tl.shots[1].frames / 30, 1.8, delta=0.04)                # 살릴 말이 없으면 가까운 박자로
+
+    def test_chapter_title_leaves_with_its_shot(self):
+        def until(length):
+            tl = self.plan([(0, {"from": 0.5, "length": 2.4}), (1, {"from": 1, "length": length, "title": "둘째 날\n바닷가"}), (2, {"from": 1, "length": 6.0})])
+            b = next(b for b in tl.badges if b.kind == "title")
+            return b.end - tl.shots[1].t0, tl.shots[1].frames / 30
+
+        end, shot = until(2.4)                               # 읽을 만큼 보였으면 컷과 함께 사라진다 (다음 컷의 얼굴을 가리지 않게)
+        self.assertAlmostEqual(end, shot, delta=0.04)
+        end, shot = until(1.2)                               # 짧은 컷이면 다음 컷까지 이어서 읽을 시간을 준다
+        self.assertAlmostEqual(end, 3.2, delta=0.04)
+        end, shot = until(4.2)                               # 같은 컷이 조금 남았으면 끝까지
+        self.assertAlmostEqual(end, shot, delta=0.04)
+
+    def test_framing_can_be_checked_before_rendering(self):
+        rows = [(c, {**r, **({"title": "둘째 날\n바닷가"} if i == 2 else {})}) for i, (c, r) in enumerate(self.ROWS)] + [(1, {"from": 5, "length": 0.6})] * 8
+        tl = self.plan(rows)
+        box = mt.folder() / "boards"
+        box.mkdir(exist_ok=True)
+        (box / "plan_9.jpg").write_bytes(b"old")              # 지난번 그림은 치운다
+        boards = preview.storyboard(tl, self.media, Canvas(), box)
+        self.assertEqual([b.name for b in boards], ["plan_1.jpg", "plan_2.jpg"])         # 한 장에 컷 12개
+        self.assertEqual(sorted(p.name for p in box.glob("plan_*.jpg")), ["plan_1.jpg", "plan_2.jpg"])
+        im = cv2.imread(str(boards[0]))
+        self.assertEqual(im.shape[:2], (4 * 480, 3 * (3 * 270 + 6)))
+        yellow = lambda a: float(((a[..., 2] > 170) & (a[..., 1] > 130) & (a[..., 0] < 120)).mean(axis=1).max())     # noqa: E731
+        blue = lambda a: float(((a[..., 0] > 190) & (a[..., 1] > 140) & (a[..., 2] < 130)).mean(axis=1).max())       # noqa: E731
+        first, third = im[:480, :270], im[:480, 2 * 816 + 270: 2 * 816 + 540]      # 컷마다 처음·가운데·끝
+        self.assertGreater(yellow(first[300:360]), 0.5)       # 자막 자리
+        self.assertLess(blue(first[40:110]), 0.2)
+        self.assertGreater(blue(third[40:110]), 0.5)          # 제목은 뜨는 컷에만
+        still = preview.frame_at(tl.shots[0], self.media[0], preview.plan_views(tl, self.media, Canvas().scaled(0.25), {})[0], Canvas().scaled(0.25),
+                                 int(tl.shots[0].frames * 0.5))
+        self.assertLess(float(cv2.absdiff(still[120:280], im[120:280, 270:540]).mean()), 9)           # 실제로 잘리는 화면 그대로
 
     def test_plan_file_keeps_the_lines_and_stays_elastic(self):
         rows = [(c, dict(r)) for c, r in self.ROWS]
@@ -290,6 +338,32 @@ class KeepOneFace(unittest.TestCase):
                 self.assertLess(side, 6.0, i)                # 그 둘레(머리카락·귀)도 뭉개지 않는다
                 for box in ((300, 100, 64, 72), (430, 200, 50, 60)):             # 고개를 돌린 동안(30)에도 가려져 있다
                     self.assertLess(colors(q, *box), 0.6 * colors(p, *box), (i, box))
+
+    def test_hidden_spot_moves_with_the_camera(self):
+        """카메라가 옆으로 도는 영상: 못 찾은 동안 같은 화면 자리를 가리면 엉뚱한 곳이 뭉개진다."""
+        w, h, n, step = 480, 360, 75, 4
+        big = mt.picture(91, w + step * n + 20, h)
+        src, dst = mt.folder() / "pan.mp4", mt.folder() / "pan_hidden.mp4"
+        ff.run(["-f", "rawvideo", "-pix_fmt", "bgr24", "-s", f"{w}x{h}", "-r", "30", "-i", "pipe:0", "-c:v", "libx264", "-preset", "ultrafast", "-crf", "16",
+                "-pix_fmt", "yuv420p", str(src)], input=np.stack([big[:, i * step: i * step + w] for i in range(n)]).tobytes())
+        move = privacy.camera_drift(src, w, h, mt.quiet)
+        x, y, s = move((300.0, 150.0, 50.0), 20, 50)
+        self.assertAlmostEqual(x, 300 - 30 * step, delta=12)
+        self.assertAlmostEqual(y, 150, delta=6)
+        self.assertAlmostEqual(s, 50, delta=3)
+        # 30~44번 프레임에서만 보인 얼굴과, 내내 보이는 남길 얼굴
+        found = [[(60, 220, 60, 70)] + ([(300 - (i - 30) * step, 100, 50, 60)] if 30 <= i < 45 else []) for i in range(n)]
+        with mock.patch.object(privacy, "_detect_all", lambda p: (found, 30.0, w, h)):
+            res = privacy.hide_faces(src, dst, keep=["0.19,0.7@0"], scale=1.4, fill_all=True, log=mt.quiet)
+        self.assertEqual((res["people"], res["kept"]), (2, 1))
+        a, b = cv2.VideoCapture(str(src)), cv2.VideoCapture(str(dst))
+        for i in range(n):
+            p, q = a.read()[1], b.read()[1]
+            if i in (5, 60):
+                d = cv2.absdiff(p, q).mean(axis=2)
+                x = 325 - (i - 30) * step                     # 그 사람이 지금 있을 자리
+                self.assertGreater(float(d[110:150, x - 15: x + 15].mean()), 4.0, i)
+                self.assertLess(float(d[110:150, 325 - 10: 325 + 10].mean()), 2.5, i)        # 처음 본 화면 자리는 이제 다른 곳이다
 
     def test_places_are_read_or_refused(self):
         self.assertEqual(privacy.points_of(["0.4,0.6@2.5", " .5 , 1 ", (0.1, 0.2)]), [(0.4, 0.6, 2.5), (0.5, 1.0, 0.0), (0.1, 0.2, 0.0)])

@@ -638,6 +638,19 @@ def _said(r: dict, length: float, log=print) -> list[tuple[str, float, float]]:
     return out
 
 
+def _heard_to(r: dict) -> float:
+    """소리를 또렷하게 살린 컷에서 마지막 말이 끝나는 때 (컷이 시작되고 몇 초. 자막 say 에 적은 시간으로 안다)."""
+    if (_sound_of(r) or 0.0) <= 0.5 or not isinstance(r.get("say"), list):
+        return 0.0
+    return max((float(x[2]) for x in r["say"] if isinstance(x, (list, tuple)) and len(x) == 3 and isinstance(x[2], (int, float))), default=0.0)
+
+
+def _snap(grid: list[float], t: float, least: float) -> float:
+    """t 를 가까운 박자로 옮긴다 (0.3초 안에서, least 보다 앞으로는 가지 않는다). 마땅한 박자가 없으면 그대로."""
+    g = min((g for g in grid if g >= least - 1e-6), key=lambda g: abs(g - t), default=t)
+    return g if abs(g - t) <= 0.3 + 1e-6 else t
+
+
 def telling(rows: list[dict]) -> list[int]:
     """내레이션 문장(tell)이 적힌 컷 번호들."""
     return [i for i, r in enumerate(rows) if clean_text(str(r.get("tell") or ""))]
@@ -656,15 +669,12 @@ def _told_edges(rows: list[dict], take: Take, grid: list[float], log=print) -> t
     def after(t: float) -> float:                          # 말이 잘리지 않게 뒤쪽 박자로 (반 박까지)
         return next((g for g in half if g >= t - 0.05), t)
 
-    def near(t: float, least: float) -> float:
-        g = min(grid, key=lambda g: abs(g - t), default=t)
-        return g if abs(g - t) <= 0.3 and g > least else t
-
     edges, starts, i = [0.0], {}, 0
     while i < len(rows):
         a = edges[-1]
         if i not in spoken:
-            edges.append(near(a + (want[i] or 2.0), a + 0.25))
+            size = want[i] or 2.0
+            edges.append(_snap(half if _heard_to(rows[i]) else grid, a + size, a + max(0.25, min(size, _heard_to(rows[i])))))
             i += 1
             continue
         j = i + 1
@@ -687,7 +697,7 @@ def _told_edges(rows: list[dict], take: Take, grid: list[float], log=print) -> t
         end = after(a + sum(sizes))
         t = a
         for v in sizes[:-1]:
-            t = near(t + v * (end - a) / sum(sizes), t + 0.3)
+            t = _snap(grid, t + v * (end - a) / sum(sizes), t + 0.3)
             edges.append(min(t, end - 0.3))
         edges.append(end)
         i = j
@@ -727,9 +737,8 @@ def _chosen(media: list[Media], rows: list[dict], ear: dict[int, Sounding], styl
             while grid and grid[-1] < edges[-1] + 1 + (2 * take.duration + 30 if told else 0):
                 grid.append(grid[-1] + beats.period)
             for i in range(1, len(edges)):
-                near = min(grid, key=lambda g: abs(g - edges[i]), default=edges[i])
-                if abs(near - edges[i]) <= 0.3 and near > edges[i - 1] + 0.25:
-                    edges[i] = near
+                # 살린 말이 끝나기 전에 자르지 않는다
+                edges[i] = _snap(grid, edges[i], edges[i - 1] + max(0.25, min(length[i - 1], _heard_to(rows[i - 1]))))
     if told:                                               # 내레이션이 있으면 컷 자리를 말에 맞춰 처음부터 다시 잡는다
         edges, starts = _told_edges(rows, take, grid, log)
     shots: list[Shot] = []
@@ -814,7 +823,8 @@ def _chosen(media: list[Media], rows: list[dict], ear: dict[int, Sounding], styl
     heads = [i for i, r in enumerate(rows) if i and str(r.get("title") or "").strip()]
     for i, j in zip(heads, [*heads[1:], None]):            # 장 제목: 첫 제목만큼 보이고, 마지막 컷이면 끝까지
         end = tl.frames / FPS if i == len(rows) - 1 else min(shots[i].t0 + 3.2, shots[j].t0 if j else tl.frames / FPS)
-        if 0 < shots[i].t1 - end < 2.0:                    # 같은 컷이 조금 남았으면 컷이 끝날 때까지
+        # 같은 컷이 조금 남았으면 컷이 끝날 때까지, 읽을 만큼 보였으면 컷과 함께 사라진다 (다음 컷의 얼굴을 가리지 않게)
+        if 0 < shots[i].t1 - end < 2.0 or 2.2 <= shots[i].t1 - shots[i].t0 < end - shots[i].t0:
             end = shots[i].t1
         tl.badges.append(Badge(shots[i].t0 + 0.1, end, str(rows[i]["title"]), kind="title"))
         if tl.title_until is not None:

@@ -24,6 +24,7 @@ from .finish import finish
 from .media import Media, prepare_media
 from .motion import OutroInfo
 from .pipeline import Project, deliver
+from .preview import storyboard
 from .script import Script
 from .subtitles import clean_text
 from .timeline import Clip, Timeline
@@ -247,6 +248,13 @@ class Studio:
             self.timeline = tl
         edit.save(self.plan_file, self.draft)
         return self.timeline
+
+    def preview(self) -> list[Path]:
+        """계획대로 잘랐을 때의 구도를 컷마다 그려 둔다 (plan_1.jpg …). 렌더보다 훨씬 빨라, 얼굴이 자막에 걸리는지 먼저 볼 때 쓴다."""
+        if self.timeline is None:
+            return []
+        self.progress(0.3, "구도 미리보기 그리는 중…")
+        return storyboard(self.timeline, self.media, self.opt.canvases()[0], self.work)
 
     def revise(self, *, edits: dict | None = None, script: dict | None = None, options: Options | None = None) -> None:
         """계획표·대본·설정을 고친다. 소재는 다시 분석하지 않고, 다음 plan()/render() 에서 계획만 새로 세운다."""

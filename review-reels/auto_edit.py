@@ -78,7 +78,7 @@ def main() -> int:
     ap.add_argument("--info-json", help="리뷰 정보 JSON (주면 리뷰 방식으로)")
     ap.add_argument("--script-mode", choices=["auto", "claude", "template"])
     ap.add_argument("--draft", action="store_true", help="절반 크기로 빠르게 미리보기")
-    ap.add_argument("--plan-only", action="store_true", help="편집 계획표(edit.json)만 만들고 멈추기")
+    ap.add_argument("--plan-only", action="store_true", help="편집 계획표(edit.json)와 구도 미리보기 그림(plan_1.jpg …)만 만들고 멈추기")
     ap.add_argument("--edit", help="고친 edit.json 으로 만들기")
     a = ap.parse_args()
     log = lambda m: print(m, flush=True)  # noqa: E731
@@ -121,6 +121,9 @@ def main() -> int:
     if a.plan_only:
         st.plan()
         show_plan(st, log)
+        boards = st.preview()
+        if boards:
+            log(f"\n구도 미리보기: {boards[0]}" + (f" ~ {boards[-1].name}" if len(boards) > 1 else "") + "  (노란 띠 = 자막 자리, 하늘색 띠 = 제목 자리)")
         what = out / ("script.json" if st.mode == "review" else "edit.json")
         log(f"\n편집 계획: {what}  → 고친 뒤 " + ("make_reel.py --from-json 으로" if st.mode == "review" else f"--edit {what} 로") + " 만드세요.")
         return 0

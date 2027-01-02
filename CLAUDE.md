@@ -42,6 +42,9 @@
 - 2027-01: 이야기 얹기 — `edit.json` 의 컷에 `tell` 로 문장을 적으면 내레이션을 한 호흡으로 읽어 얹고 컷 길이를 말에 맞춘다. 도장(`stamp`), 움직이는 것 따라가기(`focus` 길),
   낮은 창(`fit:0.6`), 영상에 맞춰 쓴 음악(`music_from`)도 적을 수 있다. 남이 함께 나오는 영상은 우리 아이만 남기고 얼굴을 가린다(`reels.privacy --keep`).
 
+- 2027-01: 이야기 영상 보완 — `--plan-only` 가 컷마다 처음·가운데·끝 구도를 그린 미리보기(`plan_1.jpg …`, 노란 띠 = 자막 자리)를 함께 만든다. 살린 말(`say`)은 박자에 맞추더라도 끝까지 들려주고,
+  장 제목은 컷과 함께 사라진다. 걸으며 찍은 영상에서는 얼굴을 가리는 자리가 카메라를 따라 움직인다. 현장 말 자막은 확실히 들리는 낱말만 적는다.
+
 ## 개발 메모
 - 엔진: `review-reels/` (Python + ffmpeg). 클라우드 세션 Python 은 `/opt/reels-venv/bin/python`. 구조는 `review-reels/README.md` 8절.
 - 엔진을 고친 뒤에는 `cd review-reels && /opt/reels-venv/bin/python -m unittest discover -s tests` 를 돌린다 (약 4분, 파일별로 나눠 동시에 돌리면 1분 반).

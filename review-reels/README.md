@@ -84,7 +84,7 @@ python auto_edit.py 제주도_여행/                          # 폴더를 보�
 python auto_edit.py 여행1.mp4 여행2.mp4 사진.jpg --bgm 음악.mp3 --length 30 -o 결과
 python auto_edit.py 브이로그.mp4 --words "김하나, 진주상회"   # 영상에서 말하는 이름을 알려 주면 자막에 그대로
 
-python auto_edit.py 브이로그.mp4 --plan-only -o 결과         # 편집 계획표(edit.json)만 만들기
+python auto_edit.py 브이로그.mp4 --plan-only -o 결과         # 편집 계획표(edit.json)와 구도 미리보기(plan_1.jpg …)만 만들기
 python auto_edit.py 브이로그.mp4 --edit 결과/edit.json -o 결과  # 고친 계획대로 만들기
 ```
 
@@ -107,6 +107,7 @@ python auto_edit.py 브이로그.mp4 --edit 결과/edit.json -o 결과  # 고친
 `--bgm` `--aspect` `--look` `--lut` `--watermark` `--outro` `--subs` `--frame` 은 아래 리뷰와 같아요.
 
 **편집 계획표 `edit.json`** — 말하는 영상은 문장마다 `keep`(남길지), `text`(자막), 순서를, 몽타주는 `shots` 의 소재·시작·길이·순서를, 쇼츠는 `picks` 의 시작·끝·제목을 고치면 돼요.
+함께 나오는 **구도 미리보기** `plan_1.jpg …` 에는 컷마다 처음·가운데·끝 화면이 실제로 잘리는 모양 그대로 있어요. 노란 띠(자막 자리)나 하늘색 띠(제목 자리)에 얼굴이 걸리면 그 컷의 `zoom`·`focus`·`frame` 을 고치세요.
 
 몽타주의 컷에는 이런 것도 더 적을 수 있어요.
 
@@ -121,7 +122,7 @@ python auto_edit.py 브이로그.mp4 --edit 결과/edit.json -o 결과  # 고친
 `frame` `fill`(꽉 채움)/`fit`(전체)/`fit:0.8`(80%만) · `move` in·out·left·right·up·down·hold 와 `amount`(움직임 크기)
 
 `sound` `1` 이 컷의 웃음·말을 음악 위로 또렷하게(그동안 음악이 물러나요)/`0` 끔(이름이 들릴 때)/`0.5` 절반 ·
-`say` 이 컷에서 들리는 말을 자막으로(말, 컷이 시작되고 몇 초부터, 몇 초까지) · `big` 가운데에 크게 튀어나오는 글(3·2·1) ·
+`say` 이 컷에서 들리는 말을 자막으로(말, 컷이 시작되고 몇 초부터, 몇 초까지. 박자에 맞추더라도 이 말이 끝나기 전에는 자르지 않아요) · `big` 가운데에 크게 튀어나오는 글(3·2·1) ·
 `speed` `0.5` 느리게/`0` 그 순간에서 멈춘 화면
 
 **이야기 얹기 (내레이션)** — 컷에 `tell` 로 문장을 적으면 그 컷부터 읽어요. 여러 영상을 하나의 이야기로 엮을 때 좋아요.
@@ -352,6 +353,7 @@ review-reels/
    ├─ shorts.py        쇼츠 후보 점수 · 만들기
    ├─ edit.py          편집 계획표(edit.json) 쓰고 읽기
    ├─ camera.py        손떨림 보정 · 부드러운 카메라 · 틀 잡기
+   ├─ preview.py       구도 미리보기 (렌더하기 전에 컷마다 처음·가운데·끝)
    ├─ compositor.py    합성: 컷 · 전환 · 느린 화면 · 색 맞춤
    ├─ phrase.py · subtitles.py   자막을 뜻 단위로 끊기 · 자리 · 모양 · SRT/VTT
    ├─ mix.py           소리 섞기 (선행 더킹 · 음량)

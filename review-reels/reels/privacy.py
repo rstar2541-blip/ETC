@@ -8,6 +8,8 @@
 
 1) 모든 프레임에서 얼굴을 찾는다 (OpenCV YuNet).
 2) 못 찾은 프레임은 가까운 프레임의 위치로 채운다 (--every-frame-fill 이면 영상 전체, 아니면 최대 1.5초 간격까지).
+   --keep 을 쓸 때는 카메라가 움직인 만큼 그 자리도 함께 옮긴다 (걸으며 찍은 영상에서 엉뚱한 곳이 뭉개지지 않게).
+   이때 0.3초도 안 보인 얼굴은 그 앞뒤 1.5초만 가린다.
 3) 앞뒤 몇 프레임의 위치를 합쳐 빠르게 움직여도 가려지게 한 뒤, 얼굴보다 넉넉한 범위를 가린다.
 4) 원본 소리는 그대로 붙인다.
 
@@ -99,11 +101,13 @@ class Track:
     """한 사람의 얼굴 {프레임: (가운데 x, 가운데 y, 크기)}"""
     at: dict[int, tuple[float, float, float]] = field(default_factory=dict)
 
-    def where(self, i: int) -> tuple[float, float, float]:
-        """i번 프레임의 자리. 못 찾은 프레임은 앞뒤 자리 사이를 고르게 잇는다."""
+    def where(self, i: int, drift=None) -> tuple[float, float, float]:
+        """i번 프레임의 자리. 못 찾은 프레임은 앞뒤 자리 사이를 고르게 잇고, 처음 보이기 전과 마지막으로 보인 뒤는 카메라가 움직인 만큼 옮긴다."""
         if i in self.at:
             return self.at[i]
         k = sorted(self.at)
+        if drift is not None and not k[0] < i < k[-1]:
+            return drift(self.at[k[0] if i < k[0] else k[-1]], k[0] if i < k[0] else k[-1], i)
         return tuple(float(np.interp(i, k, [self.at[j][d] for j in k])) for d in range(3))
 
 
@@ -179,8 +183,33 @@ def _block_of(width: float, mode: str, strength: int) -> int:
     return int(width * (0.10 + 0.035 * strength)) if mode == "blur" else max(6, int(width) // STRENGTH_DIVS[strength])
 
 
+def camera_drift(src: Path, w: int, h: int, log=print):
+    """카메라가 움직인 길을 재서, a번 프레임의 한 자리가 b번 프레임에서는 어디인지 알려 주는 함수를 만든다. 잴 수 없으면 None."""
+    from .ff import video_info
+    from .vision import camera_path
+
+    try:
+        info = video_info(src)
+        P, trust = camera_path(Path(src), info, 0.0, info.duration, info.fps)
+    except Exception as e:  # noqa: BLE001 — 못 재면 예전처럼 같은 자리를 가린다
+        log(f"카메라 움직임을 재지 못해 같은 자리를 가립니다 ({e})")
+        return None
+    if len(P) < 2:
+        return None
+    mid = np.array([w / 2, h / 2])
+
+    def move(spot: tuple[float, float, float], a: int, b: int) -> tuple[float, float, float]:
+        p, q = P[min(a, len(P) - 1)], P[min(b, len(P) - 1)]
+        k, r = float(np.exp(np.clip(q[3] - p[3], -1.5, 1.5))), q[2] - p[2]
+        turn = np.array([[np.cos(r), -np.sin(r)], [np.sin(r), np.cos(r)]])
+        x, y = mid + k * turn @ (np.array(spot[:2]) - mid) + (q[:2] - p[:2]) * w
+        return float(x), float(y), spot[2] * k
+
+    return move
+
+
 def hide_others(fr: np.ndarray, i: int, tracks: list[Track], kept: set[int], sizes: list[float], *, window: int, scale: float,
-                mode: str, strength: int, count: int, reach: int, fps: float) -> np.ndarray:
+                mode: str, strength: int, count: int, reach: int, fps: float, drift=None) -> np.ndarray:
     """i번 프레임에서 남길 얼굴(kept)만 빼고 모두 둥글게 가린다. sizes = 사람마다 얼굴 크기 (모자이크 칸이 내내 같은 크기이도록)."""
     import cv2
 
@@ -189,8 +218,9 @@ def hide_others(fr: np.ndarray, i: int, tracks: list[Track], kept: set[int], siz
     for k, t in enumerate(tracks):
         if k in kept:
             continue
-        a, z = min(t.at) - reach, max(t.at) + reach
-        spots = [t.where(j) for j in range(max(0, i - window), min(count, i + window + 1)) if a <= j <= z]
+        far = reach if len(t.at) >= 0.3 * fps else min(reach, int(1.5 * fps))      # 잠깐 스친 것은 그 앞뒤만
+        a, z = min(t.at) - far, max(t.at) + far
+        spots = [t.where(j, drift) for j in range(max(0, i - window), min(count, i + window + 1)) if a <= j <= z]
         if not spots:
             continue
         box = [w, h, 0, 0]
@@ -223,11 +253,13 @@ def hide_faces(src: Path, dst: Path, mode: str = "mosaic", scale: float = 1.8, f
     found = sum(1 for b in boxes if b)
     people: list[Track] = []
     kept: set[int] = set()
+    drift = None
     if points:
         people = follow(boxes, fps)
         kept = kept_tracks(people, points, fps, w, h)
         sizes = [float(np.median([v[2] for v in t.at.values()])) for t in people]
         log(f"얼굴 {len(people)}개를 따라갔습니다: {len(kept)}개는 남기고 {len(people) - len(kept)}개는 가립니다")
+        drift = camera_drift(src, w, h, log) if len(people) > len(kept) else None
     boxes = _fill(boxes, None if fill_all else int(fps * 1.5))
     covered = sum(1 for b in boxes if b)
     log(f"얼굴 검출 {found}/{len(boxes)} 프레임 → 가림 처리 {covered}/{len(boxes)} 프레임")
@@ -244,7 +276,7 @@ def hide_faces(src: Path, dst: Path, mode: str = "mosaic", scale: float = 1.8, f
             break
         if points:
             fr = hide_others(fr, i, people, kept, sizes, window=window, scale=scale, mode=mode, strength=strength, count=len(boxes),
-                             reach=len(boxes) if fill_all else int(fps * 1.5), fps=fps)
+                             reach=len(boxes) if fill_all else int(fps * 1.5), fps=fps, drift=drift)
         else:
             for (x0, y0, x1, y1) in _regions(boxes, i, window, scale, w, h):
                 fr[y0:y1, x0:x1] = _mash(fr[y0:y1, x0:x1], mode, _block_of(x1 - x0, mode, strength))
